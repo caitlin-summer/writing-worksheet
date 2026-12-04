@@ -265,7 +265,7 @@ footer{margin-top:28px;text-align:center;color:var(--ink-2);font-size:12px}
             </label>
             <div id="repeatWrap" style="margin-top:10px" hidden>
               <label class="f" for="repeat">Số lần lặp từ trên dòng mẫu: <span class="range-val" id="repeatVal"></span></label>
-              <input type="range" id="repeat" min="2" max="10" step="1">
+              <input type="range" id="repeat" min="1" max="10" step="1">
             </div>
           </div>
         </div>
@@ -373,7 +373,7 @@ const DEFAULT_WORDS = [
 const DEFAULT_TYPES = { trace: true, tick: false, match: false, fill: false, scr: false, write: false };
 const state = {
   words: JSON.parse(JSON.stringify(DEFAULT_WORDS)), nextId: 5, activeId: null,
-  schoolName: '', logo: null, lines: 5, perPage: 'auto', traceFit: 'off', traceStyle: 'write', sample: false, repeat: 5,
+  schoolName: '', logo: null, lines: 5, perPage: 'auto', traceFit: 'off', traceStyle: 'write', sample: false, repeat: 1,
   types: { ...DEFAULT_TYPES }, extras: '', color: false, fillN: 1, writeN: 2
 };
 let lib = []; // image library: {id,name,data,vocab,created}
@@ -405,7 +405,7 @@ async function load() {
   vocab = await Store.all('vocab');
   const d = await Store.get('kv', 'draft');
   if (d) {
-    Object.assign(state, { schoolName: d.schoolName || '', logo: d.logo || null, lines: d.lines || 5, perPage: d.perPage || 'auto', traceFit: ['1', '2'].includes(String(d.traceFit)) ? String(d.traceFit) : 'off', traceStyle: d.traceStyle === 'dash' ? 'dash' : 'write', sample: !!d.sample, repeat: d.repeat || 5, extras: d.extras || '', color: !!d.color, fillN: Number(d.fillN) === 2 ? 2 : 1, writeN: [1, 2, 3].includes(Number(d.writeN)) ? Number(d.writeN) : 2 });
+    Object.assign(state, { schoolName: d.schoolName || '', logo: d.logo || null, lines: d.lines || 5, perPage: d.perPage || 'auto', traceFit: ['1', '2'].includes(String(d.traceFit)) ? String(d.traceFit) : 'off', traceStyle: d.traceStyle === 'dash' ? 'dash' : 'write', sample: !!d.sample, repeat: 1, extras: d.extras || '', color: !!d.color, fillN: Number(d.fillN) === 2 ? 2 : 1, writeN: [1, 2, 3].includes(Number(d.writeN)) ? Number(d.writeN) : 2 });
     state.types = normTypes(d.types);
     if (Array.isArray(d.words)) { state.words = d.words; state.nextId = d.nextId || (Math.max(0, ...d.words.map(w => w.id)) + 1); }
   }
@@ -767,9 +767,14 @@ function generateHTML(title, preview) {
   return h + '</body></html>';
 }
 function exportName() {
+  const T = state.types, tags = [];
+  if (T.trace) tags.push('TapViet'); if (T.tick) tags.push('Tick'); if (T.match) tags.push('Match');
+  if (T.write) tags.push('LookWrite'); if (T.scr) tags.push('Scramble'); if (T.fill) tags.push('Fill');
+  const n = pageList().length;
   const list = validWords().map(w => w.text.trim()).join('-') || 'worksheets';
-  const d = new Date(), p = n => String(n).padStart(2, '0');
-  return `${list}-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`.slice(0, 120);
+  const d = new Date(), p = x => String(x).padStart(2, '0');
+  const head = `${tags.join('+')}_${n}-trang`;
+  return `${head}_${list}`.slice(0, 105).replace(/[\\/:*?"<>|]+/g, '') + `_${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
 /* ---------- actions: open / print ---------- */
@@ -1026,7 +1031,7 @@ $('#importFile').onchange = async e => {
 $('#btnReset').onclick = async () => {
   if (!confirm('Xoá toàn bộ ảnh, từ vựng đã lưu, logo và bản nháp trên trình duyệt này?')) return;
   await Store.clear(); lib = []; vocab = [];
-  Object.assign(state, { words: JSON.parse(JSON.stringify(DEFAULT_WORDS)), nextId: 5, schoolName: '', logo: null, lines: 5, perPage: 'auto', traceFit: 'off', traceStyle: 'write', sample: false, repeat: 5, types: { ...DEFAULT_TYPES }, extras: '', color: false, fillN: 1, writeN: 2 });
+  Object.assign(state, { words: JSON.parse(JSON.stringify(DEFAULT_WORDS)), nextId: 5, schoolName: '', logo: null, lines: 5, perPage: 'auto', traceFit: 'off', traceStyle: 'write', sample: false, repeat: 1, types: { ...DEFAULT_TYPES }, extras: '', color: false, fillN: 1, writeN: 2 });
   syncControls(); renderWords(); refreshVocabList(); renderPreview(); toast('Đã xoá dữ liệu');
 };
 
