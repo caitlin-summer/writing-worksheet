@@ -551,6 +551,23 @@ body.color .worksheet-image,body.color .pic{filter:none}
 .scr-slots .slot{flex:1 1 0;min-width:1.5mm;max-width:8mm;height:10mm;border-bottom:1.5px solid #333}
 .scr-slots .gap{flex:0 0 3mm}
 .scr-bub{display:flex;align-items:center;justify-content:center;padding:2.5mm 7mm;border:1.5px solid #333;border-radius:50%/55%;font-weight:600;letter-spacing:.3em;text-indent:.3em;line-height:1.5;white-space:nowrap}
+
+/* dense layouts: 9-10 words of one exercise still fit on a single page */
+.tick-grid.dn{gap:3mm 5mm}
+.tick-grid.dn .tick-opts{padding:1.2mm 2mm}
+.tick-grid.dn .opt{height:7.6mm;font-size:12pt;gap:2mm}
+.tick-grid.dn .opt .circ{width:5.2mm;height:5.2mm}
+.fill-grid.dn{gap:3mm 5mm}
+.fill-grid.dn .fill-write{padding:0 3mm 1.2mm;font-size:8.5pt}
+.fill-grid.dn .wrow{height:6.2mm}
+.scr-list.dn .scr-row{grid-template-columns:9mm 21mm 1fr auto;gap:3mm;padding:1mm 0}
+.scr-list.dn .scr-num{width:8mm;height:8mm;font-size:11pt}
+.scr-list.dn .scr-mid{gap:0}
+.scr-list.dn .scr-slots .slot{height:7mm}
+.scr-list.dn .scr-write{font-size:8.5pt}
+.scr-list.dn .scr-write .wrow{height:5.6mm}
+.scr-list.dn .scr-write .wrow:nth-child(n+3){display:none}
+.scr-list.dn .scr-bub{padding:1.5mm 5mm}
 `;
 const PREVIEW_CSS = `html{background:#e8e2d2}body{background:transparent;width:210mm}.page{margin:0 0 16px;box-shadow:0 2px 10px rgba(0,0,0,.25)}.page:last-child{margin-bottom:0}`;
 
@@ -628,7 +645,7 @@ function distractorPool() {
 function tickPage(pg) {
   const pool = distractorPool();
   const rows = Math.ceil(pg.length / 2);
-  let h = `<div class="tick-grid" style="grid-template-rows:repeat(${rows},1fr);max-height:${rows * 120}mm">`;
+  let h = `<div class="tick-grid${pg.length > 8 ? ' dn' : ''}" style="grid-template-rows:repeat(${rows},1fr);max-height:${rows * 120}mm">`;
   pg.forEach((w, i) => {
     const k = key(w.text);
     const others = [...pool.entries()].filter(([pk]) => pk !== k).map(([, v]) => v);
@@ -681,7 +698,7 @@ function writePage(pg) {
 const writeRows = () => Array.from({ length: state.writeN }, (_, i) => `<div class="wrow">${i === 0 ? '<span>Write:</span>' : ''}</div>`).join('');
 function fillPage(pg) {
   const rows = Math.ceil(pg.length / 2);
-  let h = `<div class="fill-grid" style="grid-template-rows:repeat(${rows},1fr);max-height:${rows * 120}mm">`;
+  let h = `<div class="fill-grid${pg.length > 8 ? ' dn' : ''}" style="grid-template-rows:repeat(${rows},1fr);max-height:${rows * 120}mm">`;
   pg.forEach(w => {
     const t = w.text.trim(), chars = [...t];
     const idx = chars.map((c, i) => /\p{L}/u.test(c) ? i : -1).filter(i => i >= 0);
@@ -710,10 +727,10 @@ function scramble(t) {
   return out;
 }
 function scrPage(pg) {
-  let h = `<div class="scr-list" style="max-height:${pg.length * 46}mm">`;
+  let h = `<div class="scr-list${pg.length > 6 ? ' dn' : ''}" style="max-height:${pg.length * 46}mm">`;
   pg.forEach((w, i) => {
     const t = w.text.trim(), n = [...t].filter(c => c !== ' ').length;
-    const fs = n <= 5 ? 20 : n <= 7 ? 17 : n <= 9 ? 14 : 11;
+    const fs = (n <= 5 ? 20 : n <= 7 ? 17 : n <= 9 ? 14 : 11) - (pg.length > 6 ? 2 : 0);
     let slots = '';
     [...t].forEach(c => { slots += c === ' ' ? '<span class="gap"></span>' : '<span class="slot"></span>'; });
     h += `<div class="scr-row"><div class="scr-num">${i + 1}</div><div class="scr-pic pic-wrap">${picHTML(w)}</div><div class="scr-mid"><div class="scr-slots">${slots}</div><div class="scr-write">${writeRows()}</div></div><div class="scr-bub" style="font-size:${fs}pt">${esc(scramble(t).join(' '))}</div></div>`;
@@ -735,11 +752,11 @@ function pageList() {
       for (let i = 0; i < vw.length; i += per) pages.push({ body: tracePage(vw.slice(i, i + per), true) });
     }
   }
-  if (state.types.tick) chunks(vw, 8).forEach(c => pages.push({ title: 'Look, read and tick.', body: tickPage(c) }));
+  if (state.types.tick) chunks(vw, 10).forEach(c => pages.push({ title: 'Look, read and tick.', body: tickPage(c) }));
   if (state.types.match) chunks(vw, 12).forEach(c => pages.push({ title: 'Look and match.', body: matchPage(c) }));
-  if (state.types.write) chunks(vw, 9).forEach(c => pages.push({ title: 'Look and write. Use the words in the box.', body: writePage(c) }));
-  if (state.types.scr) chunks(vw, 6).forEach(c => pages.push({ title: 'Look at the pictures. Look at the letters. Write the words.', body: scrPage(c) }));
-  if (state.types.fill) chunks(vw, 8).forEach(c => pages.push({ title: 'Look and fill in the missing letters.', body: fillPage(c) }));
+  if (state.types.write) chunks(vw, 10).forEach(c => pages.push({ title: 'Look and write. Use the words in the box.', body: writePage(c) }));
+  if (state.types.scr) chunks(vw, 10).forEach(c => pages.push({ title: 'Look at the pictures. Look at the letters. Write the words.', body: scrPage(c) }));
+  if (state.types.fill) chunks(vw, 10).forEach(c => pages.push({ title: 'Look and fill in the missing letters.', body: fillPage(c) }));
   return pages;
 }
 
