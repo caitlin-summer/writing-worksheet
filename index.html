@@ -218,8 +218,13 @@ footer{margin-top:28px;text-align:center;color:var(--ink-2);font-size:12px}
             <span>Look and write<small>Các từ cho sẵn trong ô chữ, học sinh nhìn hình và viết đúng từ vào dưới hình.</small></span>
           </label>
           <div id="writeWrap" hidden>
-            <label class="f" for="writeN">Số dòng viết cả từ (bài điền chữ &amp; sắp xếp): <span class="range-val" id="writeNVal"></span></label>
-            <input type="range" id="writeN" min="1" max="3" step="1">
+            <label class="check"><input type="checkbox" id="autoWrite">
+              <span>Tự động thêm nhiều dòng viết nhất có thể<small>Ít từ thì nhiều dòng, nhiều từ thì tự co lại cho vừa 1 trang (Look and write, điền chữ, sắp xếp chữ cái).</small></span>
+            </label>
+            <div id="writeNWrap">
+              <label class="f" for="writeN">Số dòng viết cả từ (tự chọn): <span class="range-val" id="writeNVal"></span></label>
+              <input type="range" id="writeN" min="1" max="8" step="1">
+            </div>
           </div>
           <div id="fillWrap" hidden>
             <label class="f" for="fillN">Số chữ bị khuyết mỗi từ</label>
@@ -243,8 +248,11 @@ footer{margin-top:28px;text-align:center;color:var(--ink-2);font-size:12px}
               <option value="2">Chia đều trong 2 trang (tự thu nhỏ cho vừa)</option>
             </select>
           </div>
+          <label class="check" style="margin-bottom:10px"><input type="checkbox" id="autoLines">
+            <span>Tự động nhiều dòng tập viết nhất có thể<small>Số dòng co giãn theo số từ trong trang.</small></span>
+          </label>
           <div class="grid2">
-            <div>
+            <div id="linesWrap">
               <label class="f" for="lines">Số dòng tập viết: <span class="range-val" id="linesVal"></span></label>
               <input type="range" id="lines" min="3" max="9" step="1">
             </div>
@@ -374,7 +382,7 @@ const DEFAULT_TYPES = { trace: true, tick: false, match: false, fill: false, scr
 const state = {
   words: JSON.parse(JSON.stringify(DEFAULT_WORDS)), nextId: 5, activeId: null,
   schoolName: '', logo: null, lines: 5, perPage: 'auto', traceFit: 'off', traceStyle: 'write', sample: false, repeat: 1,
-  types: { ...DEFAULT_TYPES }, extras: '', color: false, fillN: 1, writeN: 2
+  types: { ...DEFAULT_TYPES }, extras: '', color: false, fillN: 1, writeN: 2, autoLines: true, autoWrite: true
 };
 let lib = []; // image library: {id,name,data,vocab,created}
 let vocab = []; // saved vocabulary: {key,text,emoji,image}
@@ -395,7 +403,7 @@ function wordsPerPage() {
 
 /* ---------- persistence ---------- */
 const persist = debounce(async () => {
-  const slim = { schoolName: state.schoolName, logo: state.logo, lines: state.lines, perPage: state.perPage, traceFit: state.traceFit, traceStyle: state.traceStyle, sample: state.sample, repeat: state.repeat, types: state.types, extras: state.extras, color: state.color, fillN: state.fillN, writeN: state.writeN, words: state.words, nextId: state.nextId };
+  const slim = { schoolName: state.schoolName, logo: state.logo, lines: state.lines, perPage: state.perPage, traceFit: state.traceFit, traceStyle: state.traceStyle, sample: state.sample, repeat: state.repeat, types: state.types, extras: state.extras, color: state.color, fillN: state.fillN, writeN: state.writeN, autoLines: state.autoLines, autoWrite: state.autoWrite, words: state.words, nextId: state.nextId };
   await Store.put('kv', slim, 'draft');
 }, 500);
 
@@ -405,7 +413,7 @@ async function load() {
   vocab = await Store.all('vocab');
   const d = await Store.get('kv', 'draft');
   if (d) {
-    Object.assign(state, { schoolName: d.schoolName || '', logo: d.logo || null, lines: d.lines || 5, perPage: d.perPage || 'auto', traceFit: ['1', '2'].includes(String(d.traceFit)) ? String(d.traceFit) : 'off', traceStyle: d.traceStyle === 'dash' ? 'dash' : 'write', sample: !!d.sample, repeat: 1, extras: d.extras || '', color: !!d.color, fillN: Number(d.fillN) === 2 ? 2 : 1, writeN: [1, 2, 3].includes(Number(d.writeN)) ? Number(d.writeN) : 2 });
+    Object.assign(state, { autoLines: d.autoLines !== false, autoWrite: d.autoWrite !== false, schoolName: d.schoolName || '', logo: d.logo || null, lines: d.lines || 5, perPage: d.perPage || 'auto', traceFit: ['1', '2'].includes(String(d.traceFit)) ? String(d.traceFit) : 'off', traceStyle: d.traceStyle === 'dash' ? 'dash' : 'write', sample: !!d.sample, repeat: 1, extras: d.extras || '', color: !!d.color, fillN: Number(d.fillN) === 2 ? 2 : 1, writeN: [1, 2, 3].includes(Number(d.writeN)) ? Number(d.writeN) : 2 });
     state.types = normTypes(d.types);
     if (Array.isArray(d.words)) { state.words = d.words; state.nextId = d.nextId || (Math.max(0, ...d.words.map(w => w.id)) + 1); }
   }
@@ -536,11 +544,12 @@ body.color .worksheet-image,body.color .pic{filter:none}
 .lw-grid{display:grid;gap:4mm 6mm;flex:1 1 auto;min-height:0;padding-bottom:1mm}
 .lw-block{display:flex;flex-direction:column;min-height:0;gap:1mm}
 .lw-img{flex:1 1 0;min-height:0;border:1.2px solid #333;border-radius:2px}
+.lw-lines{flex:none;display:flex;flex-direction:column}
 .lw-line{flex:none;height:9mm;border-bottom:1.5px solid #333}
 
 /* Unscramble: number, picture, write-lines, scrambled letters */
 .scr-list{display:flex;flex-direction:column;flex:1 1 auto;min-height:0}
-.scr-row{flex:1 1 0;min-height:0;display:grid;grid-template-columns:11mm 36mm 1fr auto;grid-template-rows:minmax(0,1fr);align-items:center;gap:4mm;border-bottom:1.2px dashed #888;padding:1.5mm 0}
+.scr-row{flex:1 1 0;min-height:0;display:grid;grid-template-columns:11mm 36mm 1fr auto;grid-template-rows:minmax(0,1fr);align-items:center;gap:4mm;border-bottom:1.2px dashed #888;padding:1.5mm 0;overflow:hidden}
 .scr-row:last-child{border-bottom:none}
 .scr-num{width:10mm;height:10mm;border:1.5px solid #333;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13pt;line-height:1}
 .scr-pic{height:calc(100% - 2mm);max-height:34mm;aspect-ratio:1/1;max-width:100%;border:1.2px solid #333;border-radius:2px;justify-self:center}
@@ -548,7 +557,7 @@ body.color .worksheet-image,body.color .pic{filter:none}
 .scr-write{display:flex;flex-direction:column;font-size:10pt;font-weight:500}
 .scr-write .wrow{height:7.5mm}
 .scr-slots{display:flex;flex-wrap:nowrap;gap:0 2.5mm;align-items:flex-end;justify-content:center;min-width:0}
-.scr-slots .slot{flex:1 1 0;min-width:1.5mm;max-width:8mm;height:10mm;border-bottom:1.5px solid #333}
+.scr-slots .slot{flex:1 1 0;min-width:1.5mm;max-width:8mm;height:var(--sh,10mm);border-bottom:1.5px solid #333}
 .scr-slots .gap{flex:0 0 3mm}
 .scr-bub{display:flex;align-items:center;justify-content:center;padding:2.5mm 7mm;border:1.5px solid #333;border-radius:50%/55%;font-weight:600;letter-spacing:.3em;text-indent:.3em;line-height:1.5;white-space:nowrap}
 
@@ -559,14 +568,9 @@ body.color .worksheet-image,body.color .pic{filter:none}
 .tick-grid.dn .opt .circ{width:5.2mm;height:5.2mm}
 .fill-grid.dn{gap:3mm 5mm}
 .fill-grid.dn .fill-write{padding:0 3mm 1.2mm;font-size:8.5pt}
-.fill-grid.dn .wrow{height:6.2mm}
-.scr-list.dn .scr-row{grid-template-columns:9mm 21mm 1fr auto;gap:3mm;padding:1mm 0}
+.scr-list.dn .scr-row{grid-template-columns:9mm 21mm 1fr auto;gap:3mm}
 .scr-list.dn .scr-num{width:8mm;height:8mm;font-size:11pt}
-.scr-list.dn .scr-mid{gap:0}
-.scr-list.dn .scr-slots .slot{height:7mm}
 .scr-list.dn .scr-write{font-size:8.5pt}
-.scr-list.dn .scr-write .wrow{height:5.6mm}
-.scr-list.dn .scr-write .wrow:nth-child(n+3){display:none}
 .scr-list.dn .scr-bub{padding:1.5mm 5mm}
 `;
 const PREVIEW_CSS = `html{background:#e8e2d2}body{background:transparent;width:210mm}.page{margin:0 0 16px;box-shadow:0 2px 10px rgba(0,0,0,.25)}.page:last-child{margin-bottom:0}`;
@@ -600,13 +604,14 @@ function traceFit(n, dash) {
   const base = { sw: Math.max(0.7, Math.min(1, hb / 150)), em: Math.max(24, Math.min(90, Math.round(hb - 52))) };
   if (!dash) {
     // lines are spread evenly: rule -> line -> ... -> line -> rule, every gap equal. Keep each gap >= 30px (room to write), <= 72px.
-    let L = Math.max(1, Math.min(state.lines, Math.floor(hb / 30) - 1));
-    if (state.sample && L < 2 && state.lines >= 2) L = 2;
+    const wantL = state.autoLines ? 20 : state.lines, minGap = 30;
+    let L = Math.max(1, Math.min(wantL, Math.floor(hb / minGap) - 1));
+    if (state.sample && L < 2 && wantL >= 2) L = 2;
     const P = Math.min(72, hb / (L + 1));
     return { ...base, L, s: Math.max(0.7, Math.min(1, P / 36)), mh: (L + 1) * 72 + 2 };
   }
   const rowH = 72, gap = 10, minS = 0.7;
-  let L = state.lines, sc = 1;
+  let L = state.autoLines ? 14 : state.lines, sc = 1;
   for (; ; L--) {
     sc = Math.min(1, (hb - (L + 1) * gap) / (L * rowH));
     if (sc >= minS || L <= 1) break;
@@ -678,7 +683,7 @@ function matchPage(pg) {
 }
 
 /* Look and write: shuffled word box on top, pictures in a grid, one write-line under each picture. */
-function writePage(pg) {
+function writePage(pg, first) {
   const n = pg.length;
   // pick the column count whose cells are closest to square on the free area (~180 x 185mm)
   let cols = 1, best = Infinity;
@@ -687,17 +692,36 @@ function writePage(pg) {
     if (sc < best - 1e-9) { best = sc; cols = c; }
   }
   const rows = Math.ceil(n / cols);
+  // word box height estimate -> height left for the picture grid -> write-lines per picture
+  const wChars = pg.map(w => w.text.trim().length * 2.9 + 13), perLine = 165;
+  let wl = 1, cur = 0; wChars.forEach(c => { if (cur + c > perLine) { wl++; cur = 0; } cur += c; });
+  const wbH = 7 + wl * 9 + 5;
+  const cellH = (availMM(first) - wbH - (rows - 1) * 4 - 1) / rows;
+  const imgMin = Math.max(22, Math.min(50, cellH * 0.3));
+  const wf = writeFit(cellH - imgMin - 1);
   const bank = shuffled(pg.map(w => w.text.trim()), 'w|' + pg.map(w => key(w.text)).join('|'));
   let h = `<div class="wb">${bank.map(t => `<span class="wd">${esc(t)}</span>`).join('')}</div>`;
   h += `<div class="lw-grid" style="grid-template-columns:repeat(${cols},1fr);grid-template-rows:repeat(${rows},minmax(0,1fr))">`;
-  pg.forEach(w => { h += `<div class="lw-block"><div class="lw-img pic-wrap">${picHTML(w)}</div><div class="lw-line"></div></div>`; });
+  pg.forEach(w => { h += `<div class="lw-block"><div class="lw-img pic-wrap">${picHTML(w)}</div><div class="lw-lines">${Array.from({ length: wf.L }, () => `<div class="lw-line" style="height:${wf.rh.toFixed(2)}mm"></div>`).join('')}</div></div>`; });
   return h + '</div>';
 }
 
 /* Fill in the missing letters: picture + word with 1-2 letters replaced by empty boxes. */
-const writeRows = () => Array.from({ length: state.writeN }, (_, i) => `<div class="wrow">${i === 0 ? '<span>Write:</span>' : ''}</div>`).join('');
-function fillPage(pg) {
-  const rows = Math.ceil(pg.length / 2);
+/* usable height (mm) of the exercise area: pages after the first have no Name/Class header */
+const availMM = first => (first ? 241 : 258);
+/* how many write-lines fit in `space` mm, and how tall each is (auto = as many as fit, lines 6.2-9mm; manual = state.writeN, squeezed if needed) */
+function writeFit(space, maxL) {
+  space = Math.max(4, space);
+  let L = state.autoWrite ? Math.floor(space / 6.2) : Number(state.writeN) || 2;
+  L = Math.max(1, Math.min(maxL || 12, L));
+  return { L, rh: Math.max(3.5, Math.min(9, space / L)) };
+}
+const writeRows = f => Array.from({ length: f.L }, (_, i) => `<div class="wrow" style="height:${f.rh.toFixed(2)}mm">${i === 0 ? '<span>Write:</span>' : ''}</div>`).join('');
+function fillPage(pg, first) {
+  const rows = Math.ceil(pg.length / 2), gapMM = pg.length > 8 ? 3 : 4;
+  const H = Math.min((availMM(first) - (rows - 1) * gapMM) / rows, 120);
+  const mainMin = Math.max(24, Math.min(45, H * 0.3));
+  const wf = writeFit(H - mainMin - 3);
   let h = `<div class="fill-grid${pg.length > 8 ? ' dn' : ''}" style="grid-template-rows:repeat(${rows},1fr);max-height:${rows * 120}mm">`;
   pg.forEach(w => {
     const t = w.text.trim(), chars = [...t];
@@ -713,7 +737,7 @@ function fillPage(pg) {
     });
     // never wrap: font size shrinks so the whole word fits on one line (fallback first for old browsers)
     const fb = chars.length > 8 ? 15 : chars.length > 5 ? 20 : 28;
-    h += `<div class="fill-block"><div class="fill-main"><div class="fill-img pic-wrap">${picHTML(w)}</div><div class="fill-txt"><div class="fill-word" style="font-size:${fb}pt;font-size:min(28pt,calc(94cqw / ${units.toFixed(2)}))">${inner}</div></div></div><div class="fill-write">${writeRows()}</div></div>`;
+    h += `<div class="fill-block"><div class="fill-main"><div class="fill-img pic-wrap">${picHTML(w)}</div><div class="fill-txt"><div class="fill-word" style="font-size:${fb}pt;font-size:min(28pt,calc(94cqw / ${units.toFixed(2)}))">${inner}</div></div></div><div class="fill-write">${writeRows(wf)}</div></div>`;
   });
   return h + '</div>';
 }
@@ -726,14 +750,17 @@ function scramble(t) {
   for (let i = 0; i < 30; i++) { out = shuffled(chars, 's|' + t + '|' + i); if (out.join('') !== chars.join('')) break; }
   return out;
 }
-function scrPage(pg) {
-  let h = `<div class="scr-list${pg.length > 6 ? ' dn' : ''}" style="max-height:${pg.length * 46}mm">`;
+function scrPage(pg, first) {
+  const Hr = Math.min(availMM(first) / pg.length, 60), inner = Hr - 3;
+  const slotH = Hr >= 36 ? 10 : 7.5, midGap = 1.5;
+  const wf = writeFit(inner - slotH - midGap - 0.5);
+  let h = `<div class="scr-list${pg.length > 6 ? ' dn' : ''}" style="max-height:${pg.length * 60}mm;--sh:${slotH}mm">`;
   pg.forEach((w, i) => {
     const t = w.text.trim(), n = [...t].filter(c => c !== ' ').length;
     const fs = (n <= 5 ? 20 : n <= 7 ? 17 : n <= 9 ? 14 : 11) - (pg.length > 6 ? 2 : 0);
     let slots = '';
     [...t].forEach(c => { slots += c === ' ' ? '<span class="gap"></span>' : '<span class="slot"></span>'; });
-    h += `<div class="scr-row"><div class="scr-num">${i + 1}</div><div class="scr-pic pic-wrap">${picHTML(w)}</div><div class="scr-mid"><div class="scr-slots">${slots}</div><div class="scr-write">${writeRows()}</div></div><div class="scr-bub" style="font-size:${fs}pt">${esc(scramble(t).join(' '))}</div></div>`;
+    h += `<div class="scr-row"><div class="scr-num">${i + 1}</div><div class="scr-pic pic-wrap">${picHTML(w)}</div><div class="scr-mid" style="gap:${midGap}mm"><div class="scr-slots">${slots}</div><div class="scr-write">${writeRows(wf)}</div></div><div class="scr-bub" style="font-size:${fs}pt">${esc(scramble(t).join(' '))}</div></div>`;
   });
   return h + '</div>';
 }
@@ -754,9 +781,9 @@ function pageList() {
   }
   if (state.types.tick) chunks(vw, 10).forEach(c => pages.push({ title: 'Look, read and tick.', body: tickPage(c) }));
   if (state.types.match) chunks(vw, 12).forEach(c => pages.push({ title: 'Look and match.', body: matchPage(c) }));
-  if (state.types.write) chunks(vw, 10).forEach(c => pages.push({ title: 'Look and write. Use the words in the box.', body: writePage(c) }));
-  if (state.types.scr) chunks(vw, 10).forEach(c => pages.push({ title: 'Look at the pictures. Look at the letters. Write the words.', body: scrPage(c) }));
-  if (state.types.fill) chunks(vw, 10).forEach(c => pages.push({ title: 'Look and fill in the missing letters.', body: fillPage(c) }));
+  if (state.types.write) chunks(vw, 10).forEach(c => pages.push({ title: 'Look and write. Use the words in the box.', body: writePage(c, !pages.length) }));
+  if (state.types.scr) chunks(vw, 10).forEach(c => pages.push({ title: 'Look at the pictures. Look at the letters. Write the words.', body: scrPage(c, !pages.length) }));
+  if (state.types.fill) chunks(vw, 10).forEach(c => pages.push({ title: 'Look and fill in the missing letters.', body: fillPage(c, !pages.length) }));
   return pages;
 }
 
@@ -1008,6 +1035,8 @@ $('#repeat').oninput = e => { state.repeat = Number(e.target.value); $('#repeatV
 $('#color').onchange = e => { state.color = e.target.checked; schedule(); };
 $('#extras').addEventListener('input', e => { state.extras = e.target.value; schedule(); });
 $('#fillN').onchange = e => { state.fillN = Number(e.target.value); schedule(); };
+$('#autoWrite').onchange = e => { state.autoWrite = e.target.checked; syncVisibility(); schedule(); };
+$('#autoLines').onchange = e => { state.autoLines = e.target.checked; syncVisibility(); schedule(); };
 $('#writeN').oninput = e => { state.writeN = Number(e.target.value); $('#writeNVal').textContent = state.writeN; schedule(); };
 
 function onTypeChange() {
@@ -1021,14 +1050,16 @@ function syncVisibility() {
   $('#perPage').disabled = (state.traceFit || 'off') !== 'off';
   $('#tickWrap').hidden = !state.types.tick;
   $('#fillWrap').hidden = !state.types.fill;
-  $('#writeWrap').hidden = !(state.types.fill || state.types.scr);
+  $('#writeWrap').hidden = !(state.types.fill || state.types.scr || state.types.write);
+  $('#writeNWrap').hidden = state.autoWrite;
+  $('#linesWrap').style.opacity = state.autoLines ? .45 : 1; $('#lines').disabled = state.autoLines;
   $('#sampleBox').hidden = state.traceStyle === 'dash';
   $('#repeatWrap').hidden = !state.sample || state.traceStyle === 'dash';
 }
 
 /* ---------- backup ---------- */
 $('#btnExport').onclick = () => {
-  const data = { app: 'trace-worksheet', version: 2, images: lib, vocab, draft: { schoolName: state.schoolName, logo: state.logo, lines: state.lines, perPage: state.perPage, traceFit: state.traceFit, traceStyle: state.traceStyle, sample: state.sample, repeat: state.repeat, types: state.types, extras: state.extras, color: state.color, fillN: state.fillN, writeN: state.writeN } };
+  const data = { app: 'trace-worksheet', version: 2, images: lib, vocab, draft: { schoolName: state.schoolName, logo: state.logo, lines: state.lines, perPage: state.perPage, traceFit: state.traceFit, traceStyle: state.traceStyle, sample: state.sample, repeat: state.repeat, types: state.types, extras: state.extras, color: state.color, fillN: state.fillN, writeN: state.writeN, autoLines: state.autoLines, autoWrite: state.autoWrite } };
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' })), download: 'trace-backup.json' });
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
@@ -1048,7 +1079,7 @@ $('#importFile').onchange = async e => {
 $('#btnReset').onclick = async () => {
   if (!confirm('Xoá toàn bộ ảnh, từ vựng đã lưu, logo và bản nháp trên trình duyệt này?')) return;
   await Store.clear(); lib = []; vocab = [];
-  Object.assign(state, { words: JSON.parse(JSON.stringify(DEFAULT_WORDS)), nextId: 5, schoolName: '', logo: null, lines: 5, perPage: 'auto', traceFit: 'off', traceStyle: 'write', sample: false, repeat: 1, types: { ...DEFAULT_TYPES }, extras: '', color: false, fillN: 1, writeN: 2 });
+  Object.assign(state, { words: JSON.parse(JSON.stringify(DEFAULT_WORDS)), nextId: 5, schoolName: '', logo: null, lines: 5, perPage: 'auto', traceFit: 'off', traceStyle: 'write', sample: false, repeat: 1, types: { ...DEFAULT_TYPES }, extras: '', color: false, fillN: 1, writeN: 2, autoLines: true, autoWrite: true });
   syncControls(); renderWords(); refreshVocabList(); renderPreview(); toast('Đã xoá dữ liệu');
 };
 
@@ -1060,6 +1091,7 @@ function syncControls() {
   $('#repeat').value = state.repeat; $('#repeatVal').textContent = state.repeat;
   $('#tTrace').checked = state.types.trace; $('#tTick').checked = state.types.tick; $('#tMatch').checked = state.types.match; $('#tFill').checked = state.types.fill; $('#tScr').checked = state.types.scr; $('#tWrite').checked = state.types.write;
   $('#fillN').value = String(state.fillN || 1);
+  $('#autoWrite').checked = state.autoWrite; $('#autoLines').checked = state.autoLines;
   $('#writeN').value = state.writeN; $('#writeNVal').textContent = state.writeN;
   $('#extras').value = state.extras;
   $('#color').checked = state.color;
