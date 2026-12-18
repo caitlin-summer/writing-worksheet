@@ -125,6 +125,18 @@ dialog::backdrop{background:rgba(28,37,65,.45)}
 .lib .cell{position:relative}
 .lib .cell:hover .x{display:grid}
 .lib .cell .it{width:100%}
+.lib[hidden],.lib .cell[hidden]{display:none}
+.lib .x.ed{right:32px;background:var(--sky);font-size:12px}
+.lib .cap.no{color:var(--ink-2);font-style:italic}
+.lib-count{font-weight:400;color:var(--ink-2);font-size:12px;margin-left:6px}
+.lib-tools{padding:12px 16px 0}
+.srch{position:relative}
+.srch svg{position:absolute;left:11px;top:50%;width:16px;height:16px;transform:translateY(-50%);fill:none;stroke:var(--ink-2);stroke-width:2;stroke-linecap:round;pointer-events:none}
+.srch input{padding-left:34px;padding-right:34px}
+.srch-x{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:26px;height:26px;border:0;border-radius:50%;background:var(--line);color:var(--ink);cursor:pointer;line-height:1;padding:0}
+.srch-x[hidden],.lib-empty[hidden]{display:none}
+.lib-empty{padding:24px 16px;text-align:center}
+.lib-tip{padding:0 16px 14px}
 @media (hover:none){.lib .x{display:grid}}
 #toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;opacity:0;pointer-events:none;transition:.25s;z-index:99;max-width:calc(100% - 32px)}
 #toast.show{opacity:1;transform:translate(-50%,0)}
@@ -319,8 +331,17 @@ footer{margin-top:28px;text-align:center;color:var(--ink-2);font-size:12px}
 </div>
 
 <dialog id="libDlg">
-  <div class="dlg-h"><h3>Thư viện ảnh</h3><button class="btn sm ghost" id="libClose" type="button">Đóng</button></div>
+  <div class="dlg-h"><h3>Thư viện ảnh <span class="lib-count" id="libCount"></span></h3><button class="btn sm ghost" id="libClose" type="button">Đóng</button></div>
+  <div class="lib-tools">
+    <div class="srch">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input type="text" id="libQ" placeholder="Tìm ảnh theo từ, VD: cat" autocomplete="off" spellcheck="false" aria-label="Tìm ảnh trong thư viện">
+      <button type="button" class="srch-x" id="libClear" hidden aria-label="Xoá tìm kiếm">×</button>
+    </div>
+  </div>
   <div class="lib" id="libGrid"></div>
+  <p class="note lib-empty" id="libEmpty" hidden></p>
+  <p class="note lib-tip">Enter: chọn ảnh đầu tiên · ✎: đặt tên cho ảnh để lần sau dễ tìm và tự điền</p>
 </dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 
@@ -331,6 +352,8 @@ const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 const key = s => String(s || '').toLowerCase().trim();
+// normalised form used for matching words/names: case, accents, punctuation and extra spaces ignored
+const matchKey = s => String(s || '').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 let toastT;
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2400); }
 
@@ -386,6 +409,70 @@ const state = {
 };
 let lib = []; // image library: {id,name,data,vocab,created}
 let vocab = []; // saved vocabulary: {key,text,emoji,image}
+
+/* ---------- library matching ---------- */
+const AUTO_NAME = /^(pasted_|image|img_|screenshot|ảnh|anh |capture|\d+$)/i;
+const nameStem = n => String(n || '').replace(/\.[a-z0-9]{2,5}$/i, '');
+const nameTag = i => (i.name && !AUTO_NAME.test(nameStem(i.name))) ? matchKey(nameStem(i.name)) : '';
+const libLabel = i => i.vocab || (nameTag(i) ? nameStem(i.name) : '');
+
+// find a library (or saved-vocabulary) image for a typed word; newest tagged image wins
+function findByWord(text) {
+  const k = matchKey(text); if (!k) return null;
+  const it = lib.find(i => matchKey(i.vocab) === k) || lib.find(i => nameTag(i) === k);
+  if (it) return { data: it.data };
+  const v = vocab.find(x => x.image && matchKey(x.text) === k);
+  return v ? { data: v.image } : null;
+}
+// fill (or clear) the image of a word from the library. Never overrides an image the user picked themselves.
+function autoFill(w) {
+  if (w.image && !w.autoImg) return false;
+  const k = matchKey(w.text);
+  if (w.noAuto && w.noAuto === k) return false;
+  const hit = k ? findByWord(w.text) : null;
+  if (hit) { const ch = w.image !== hit.data; w.image = hit.data; w.autoImg = true; return ch; }
+  if (w.autoImg) { w.image = null; w.autoImg = false; return true; }
+  return false;
+}
+function autoFillAll() { let n = 0; state.words.forEach(w => { if (autoFill(w)) n++; }); return n; }
+
+/* ---------- image fingerprint (spot the same picture even if resized / re-saved) ---------- */
+const HW = 17, HH = 16, hashMem = new Map();
+const loadImg = src => new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = src; });
+async function imgHash(src) {
+  try {
+    const im = await loadImg(src), w0 = im.naturalWidth || im.width, h0 = im.naturalHeight || im.height;
+    const r = Math.min(1, 400 / Math.max(w0, h0)), w = Math.max(HW, Math.round(w0 * r)), h = Math.max(HH, Math.round(h0 * r));
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const x = c.getContext('2d', { willReadFrequently: true });
+    x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(im, 0, 0, w, h);
+    const d = x.getImageData(0, 0, w, h).data; let hex = '';
+    for (let cy = 0; cy < HH; cy++) for (let cx = 0; cx < HW; cx++) { // area-average each grid cell: independent of the image's resolution
+      const x0 = Math.floor(cx * w / HW), x1 = Math.max(x0 + 1, Math.floor((cx + 1) * w / HW));
+      const y0 = Math.floor(cy * h / HH), y1 = Math.max(y0 + 1, Math.floor((cy + 1) * h / HH));
+      let sum = 0, n = 0;
+      for (let yy = y0; yy < y1; yy++) for (let xx = x0; xx < x1; xx++) { const i = (yy * w + xx) * 4; sum += d[i] * .299 + d[i + 1] * .587 + d[i + 2] * .114; n++; }
+      hex += Math.round(sum / n).toString(16).padStart(2, '0');
+    }
+    return hex;
+  } catch (e) { return null; }
+}
+function sameImage(a, b) {
+  if (!a || !b || a.length !== b.length) return false;
+  const n = a.length / 2, ga = [], gb = []; let sad = 0, bits = 0;
+  for (let i = 0; i < n; i++) { ga.push(parseInt(a.substr(i * 2, 2), 16)); gb.push(parseInt(b.substr(i * 2, 2), 16)); sad += Math.abs(ga[i] - gb[i]); }
+  const dir = (g, i) => { const d = g[i] - g[i + 1]; return d > 6 ? 1 : d < -6 ? -1 : 0; }; // dead zone: ignore compression noise in flat areas
+  for (let r = 0; r < HH; r++) for (let c = 0; c < HW - 1; c++) { const i = r * HW + c; if (dir(ga, i) !== dir(gb, i)) bits++; }
+  return bits <= 14 && sad / n <= 12;
+}
+async function hashOf(i) {
+  if (i.hash) return i.hash;
+  if (hashMem.has(i.id)) return hashMem.get(i.id);
+  const h = await imgHash(i.data); hashMem.set(i.id, h);
+  if (h) { i.hash = h; Store.put('images', i); }
+  return h;
+}
+async function backfillHashes() { for (const i of lib) if (!i.hash) { await hashOf(i); await new Promise(r => setTimeout(r, 0)); } }
 
 const validWords = () => state.words.filter(w => w.text.trim());
 function wordsPerPage() {
@@ -450,21 +537,40 @@ function fileToImage(file, max) {
   });
 }
 
+// Add an image to the library, reusing an existing identical / look-alike picture instead of storing a duplicate.
 async function addToLibrary(data, name, vocabText) {
-  let item = lib.find(i => i.data === data);
-  if (item) { if (vocabText) item.vocab = vocabText; item.created = Date.now(); }
-  else { item = { id: 'img_' + Date.now() + Math.random().toString(36).slice(2, 6), name: name || 'image', data, vocab: vocabText || null, created: Date.now() }; lib.unshift(item); }
+  const vk = matchKey(vocabText), vtxt = key(vocabText) || null;
+  const hash = await imgHash(data);
+  let dup = lib.find(i => i.data === data) || null;
+  if (!dup && hash) for (const i of lib) { if (sameImage(await hashOf(i), hash)) { dup = i; break; } }
+  let item, status;
+  if (dup && (!vk || !dup.vocab || matchKey(dup.vocab) === vk)) {
+    item = dup; status = 'dup';
+    if (vk && !item.vocab) item.vocab = vtxt;
+    if (!item.hash && hash) item.hash = hash;
+    item.created = Date.now();
+  } else {
+    item = { id: 'img_' + Date.now() + Math.random().toString(36).slice(2, 6), name: name || 'image', data, vocab: vtxt, created: Date.now(), hash };
+    lib.unshift(item); status = dup ? 'dup-other' : 'new';
+  }
   lib.sort((a, b) => b.created - a.created);
+  const replaced = !!vk && lib.some(i => i !== item && matchKey(i.vocab) === vk);
   await Store.put('images', item);
+  return { item, status, replaced, other: dup && dup.vocab };
 }
 
-async function setWordImage(id, file, name) {
+async function setWordImage(id, file, name, opts = {}) {
   try {
     const data = await fileToImage(file, 800);
     const w = state.words.find(x => x.id === id); if (!w) return;
-    w.image = data;
-    await addToLibrary(data, name || file.name, key(w.text) || null);
+    const r = await addToLibrary(data, name || file.name, w.text);
+    w.image = r.item.data; w.autoImg = false; w.noAuto = null;
     renderWords(); setActive(id); schedule();
+    const lbl = w.text.trim() ? `“${w.text.trim()}”` : 'từ đang chọn';
+    if (r.status === 'dup') toast('Ảnh này đã có sẵn trong thư viện → dùng lại, không lưu trùng');
+    else if (r.status === 'dup-other') toast(`Ảnh giống ảnh “${r.other}” trong thư viện, đã lưu thêm cho ${lbl}`);
+    else if (r.replaced) toast(`Đã thay ảnh của ${lbl} bằng ảnh mới (ảnh cũ vẫn còn trong thư viện)`);
+    else toast(`${opts.pasted ? 'Đã dán ảnh vào' : 'Đã thêm ảnh cho'} ${lbl}`);
   } catch (e) { toast('Không đọc được ảnh: ' + e.message); }
 }
 
@@ -885,7 +991,7 @@ function schedule() { renderPreviewSoon(); persist(); updateStatsOnly(); }
 const wordsEl = $('#words');
 function thumbHTML(w) {
   return w.image
-    ? `<img src="${w.image}" alt=""><span class="hint">Ctrl+V để đổi</span>`
+    ? `<img src="${w.image}" alt=""><span class="hint${w.autoImg ? ' on' : ''}">${w.autoImg ? 'Từ thư viện ✓' : 'Ctrl+V để đổi'}</span>`
     : `<span>${esc(w.emoji || '📝')}</span><span class="hint on">Ctrl+V dán ảnh</span>`;
 }
 function renderWords() {
@@ -924,7 +1030,7 @@ wordsEl.addEventListener('click', async e => {
   if (act === 'sel') { setActive(id); }
   else if (act === 'pick') { pickId = id; fileInput.click(); }
   else if (act === 'lib') openLib(id);
-  else if (act === 'rmimg') { w.image = null; renderWords(); schedule(); }
+  else if (act === 'rmimg') { w.image = null; w.autoImg = false; w.noAuto = matchKey(w.text); renderWords(); schedule(); }
   else if (act === 'del') { state.words = state.words.filter(x => x.id !== id); renderWords(); schedule(); }
   else if (act === 'save') {
     if (!w.text.trim()) return toast('Nhập từ trước khi lưu');
@@ -940,9 +1046,10 @@ wordsEl.addEventListener('input', e => {
   const w = state.words.find(x => x.id === Number(row.dataset.id)); if (!w) return;
   if (e.target.classList.contains('t')) {
     w.text = e.target.value;
-    if (!w.image && w.text.trim()) {
-      const hit = lib.find(i => i.vocab === key(w.text));
-      if (hit) { w.image = hit.data; renderWords(); const t = wordsEl.querySelector(`[data-id="${w.id}"] .t`); t.focus(); t.setSelectionRange(t.value.length, t.value.length); }
+    if (autoFill(w)) {
+      renderWords();
+      const t = wordsEl.querySelector(`[data-id="${w.id}"] .t`); t.focus(); t.setSelectionRange(t.value.length, t.value.length);
+      if (w.image) toast(`Thư viện đã có ảnh “${w.text.trim()}” → tự điền`);
     }
   } else if (e.target.classList.contains('e')) {
     w.emoji = e.target.value;
@@ -950,11 +1057,21 @@ wordsEl.addEventListener('input', e => {
   }
   schedule();
 });
-wordsEl.addEventListener('change', e => { // picked from the saved-vocabulary suggestions
+wordsEl.addEventListener('change', async e => { // finished typing a word, or picked a saved-vocabulary suggestion
   if (!e.target.classList.contains('t')) return;
-  const w = state.words.find(x => x.id === idOf(e.target)); if (!w) return;
-  const v = vocab.find(x => x.key === key(w.text));
-  if (v) { if (!w.image && v.image) w.image = v.image; if (v.emoji && (!w.emoji || w.emoji === '📝')) w.emoji = v.emoji; renderWords(); schedule(); }
+  const w = state.words.find(x => x.id === idOf(e.target)); if (!w || !w.text.trim()) return;
+  let ch = false;
+  const v = vocab.find(x => matchKey(x.text) === matchKey(w.text));
+  if (v) {
+    if (!w.image && v.image) { w.image = v.image; w.autoImg = true; ch = true; }
+    if (v.emoji && (!w.emoji || w.emoji === '📝')) { w.emoji = v.emoji; ch = true; }
+  }
+  // an image the user chose by hand: remember it for this word so it is found (and auto-filled) next time
+  if (w.image && !w.autoImg) {
+    const it = lib.find(i => i.data === w.image);
+    if (it && !it.vocab) { it.vocab = key(w.text); it.created = Date.now(); lib.sort((a, b) => b.created - a.created); await Store.put('images', it); }
+  }
+  if (ch) { renderWords(); schedule(); }
 });
 function setActive(id) {
   state.activeId = id;
@@ -982,9 +1099,7 @@ document.addEventListener('paste', e => {
     fileToImage(item.getAsFile(), 300).then(d => { state.logo = d; syncLogo(); schedule(); toast('Đã dán logo'); }).catch(err => toast('Không đọc được logo: ' + err.message));
     return;
   }
-  setWordImage(id, item.getAsFile(), `pasted_${Date.now()}.png`);
-  const w = state.words.find(x => x.id === id);
-  toast(`Đã dán ảnh vào “${w?.text || 'từ đang chọn'}”`);
+  setWordImage(id, item.getAsFile(), `pasted_${Date.now()}.png`, { pasted: true });
 });
 $('#btnAdd').onclick = () => {
   const id = state.nextId++;
@@ -994,24 +1109,64 @@ $('#btnAdd').onclick = () => {
 };
 
 /* ---------- library dialog ---------- */
-const dlg = $('#libDlg');
+const dlg = $('#libDlg'), libQ = $('#libQ'), libGrid = $('#libGrid');
 let libTarget = null;
-function openLib(id) { libTarget = id; renderLib(); dlg.showModal(); }
-function renderLib() {
-  $('#libGrid').innerHTML = lib.length
-    ? lib.map(i => `<div class="cell"><button type="button" class="it" data-use="${i.id}" title="${esc(i.vocab || i.name)}"><img src="${i.data}" alt=""><span class="cap">${esc(i.vocab || i.name)}</span></button><button type="button" class="x" data-rm="${i.id}" aria-label="Xoá ảnh">×</button></div>`).join('')
-    : '<p class="note" style="grid-column:1/-1;text-align:center;padding:24px">Thư viện trống. Ảnh bạn tải lên sẽ tự được lưu ở đây.</p>';
+function openLib(id) {
+  libTarget = id; libQ.value = ''; renderLib(); dlg.showModal(); libGrid.scrollTop = 0;
+  if (matchMedia('(hover:hover)').matches) libQ.focus(); // don't pop the keyboard up on phones
 }
-$('#libGrid').addEventListener('click', async e => {
-  const rm = e.target.closest('[data-rm]'), use = e.target.closest('[data-use]');
+function libCell(i) {
+  const d = document.createElement('div'); d.className = 'cell'; d.dataset.id = i.id;
+  const lbl = libLabel(i), cap = lbl || 'Chưa đặt tên';
+  d.innerHTML = `<button type="button" class="it" data-use="${i.id}" title="${esc(cap)}"><img src="${i.data}" alt="" loading="lazy" decoding="async"><span class="cap${lbl ? '' : ' no'}">${esc(cap)}</span></button><button type="button" class="x ed" data-ed="${i.id}" aria-label="Đặt tên cho ảnh" title="Đặt tên / từ cho ảnh">✎</button><button type="button" class="x" data-rm="${i.id}" aria-label="Xoá ảnh" title="Xoá ảnh">×</button>`;
+  return d;
+}
+function renderLib() { libGrid.replaceChildren(...lib.map(libCell)); filterLib(); }
+function filterLib() {
+  const q = matchKey(libQ.value), toks = q ? q.split(' ') : [];
+  $('#libClear').hidden = !libQ.value;
+  const byId = new Map(lib.map(i => [i.id, i])), hits = []; let shown = 0;
+  for (const c of [...libGrid.children]) {
+    const i = byId.get(c.dataset.id); let score = 0;
+    if (toks.length) {
+      const hay = matchKey((i.vocab || '') + ' ' + (nameTag(i) ? nameStem(i.name) : ''));
+      if (!toks.every(t => hay.includes(t))) { c.hidden = true; continue; }
+      score = hay === q ? 3 : hay.startsWith(q) ? 2 : hay.split(' ').some(w => w.startsWith(toks[0])) ? 1 : 0;
+    }
+    c.hidden = false; shown++; hits.push([score, i.created, c]);
+  }
+  if (toks.length) hits.sort((a, b) => b[0] - a[0] || b[1] - a[1]).forEach(h => libGrid.appendChild(h[2]));
+  $('#libCount').textContent = lib.length ? (toks.length ? `${shown}/${lib.length} ảnh` : `${lib.length} ảnh`) : '';
+  const em = $('#libEmpty'); em.hidden = shown > 0;
+  em.textContent = !lib.length ? 'Thư viện trống. Ảnh bạn tải lên sẽ tự được lưu ở đây.'
+    : `Không có ảnh nào khớp “${libQ.value.trim()}”. Ảnh chưa đặt tên chỉ tìm được sau khi bấm ✎ để đặt tên.`;
+}
+async function useLib(id) {
+  const it = lib.find(i => i.id === id), w = state.words.find(x => x.id === libTarget);
+  if (it && w) {
+    w.image = it.data; w.autoImg = false; w.noAuto = null;
+    if (!it.vocab && w.text.trim()) { it.vocab = key(w.text); it.created = Date.now(); lib.sort((a, b) => b.created - a.created); await Store.put('images', it); }
+    renderWords(); schedule();
+  }
+  dlg.close();
+}
+libQ.addEventListener('input', filterLib);
+libQ.addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return; e.preventDefault();
+  const first = [...libGrid.children].find(c => !c.hidden); if (first) useLib(first.dataset.id);
+});
+$('#libClear').onclick = () => { libQ.value = ''; filterLib(); libQ.focus(); };
+libGrid.addEventListener('click', async e => {
+  const rm = e.target.closest('[data-rm]'), use = e.target.closest('[data-use]'), ed = e.target.closest('[data-ed]');
   if (rm) {
     const it = lib.find(i => i.id === rm.dataset.rm); if (!it) return;
     lib = lib.filter(i => i.id !== it.id); await Store.del('images', it.id); renderLib();
-  } else if (use) {
-    const it = lib.find(i => i.id === use.dataset.use), w = state.words.find(x => x.id === libTarget);
-    if (it && w) { w.image = it.data; renderWords(); schedule(); }
-    dlg.close();
-  }
+  } else if (ed) {
+    const it = lib.find(i => i.id === ed.dataset.ed); if (!it) return;
+    const v = prompt('Từ / tên cho ảnh này (để tìm kiếm và tự điền khi gõ từ):', libLabel(it)); if (v === null) return;
+    it.vocab = key(v) || null; await Store.put('images', it); renderLib();
+    if (autoFillAll()) { renderWords(); schedule(); }
+  } else if (use) useLib(use.dataset.use);
 });
 $('#libClose').onclick = () => dlg.close();
 dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
@@ -1073,6 +1228,7 @@ $('#importFile').onchange = async e => {
     lib.sort((a, b) => b.created - a.created);
     for (const v of d.vocab || []) { vocab = vocab.filter(x => x.key !== v.key).concat(v); await Store.put('vocab', v); }
     if (d.draft) { Object.assign(state, d.draft); state.types = normTypes(d.draft.types); state.extras = d.draft.extras || ''; state.color = !!d.draft.color; syncControls(); }
+    if (autoFillAll()) renderWords();
     refreshVocabList(); schedule(); toast('Đã khôi phục dữ liệu');
   } catch (err) { toast('File sao lưu không hợp lệ'); }
 };
@@ -1102,7 +1258,9 @@ function syncControls() {
 /* ---------- init ---------- */
 (async function init() {
   await load();
+  if (autoFillAll()) persist(); // words already in the library get their picture straight away
   syncControls(); renderWords(); refreshVocabList(); renderPreview();
+  backfillHashes();
 })();
 </script>
 </body>
