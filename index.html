@@ -217,6 +217,25 @@ footer{margin-top:28px;text-align:center;color:var(--ink-2);font-size:12px}
             <input type="text" id="extras" placeholder="VD: pen, bell, head, garden" autocomplete="off" spellcheck="false">
             <p class="note" style="margin-top:6px">Mặc định các từ khác trong danh sách sẽ được dùng làm đáp án nhiễu.</p>
           </div>
+          <label class="check"><input type="checkbox" id="tTf">
+            <span>Tick or cross (✓ / ✗)<small>Ảnh + câu It's…, đúng đánh ✓, sai đánh ✗.</small></span>
+          </label>
+          <label class="check"><input type="checkbox" id="tYn">
+            <span>Yes or No<small>Ảnh + câu It's…, khoanh Yes hoặc No.</small></span>
+          </label>
+          <div id="patWrap" hidden><label class="f" for="pat">Mẫu câu</label><select id="pat"><option value="auto">Tự động (a / an)</option><option value="none">It's … (không mạo từ)</option></select></div>
+          <label class="check"><input type="checkbox" id="tFirst">
+            <span>Complete the words<small>Cho chữ cái đầu + khung từ.</small></span>
+          </label>
+          <label class="check"><input type="checkbox" id="tLet">
+            <span>Chữ cái quanh hình<small>Chữ xáo trộn quanh ảnh, điền vào ô.</small></span>
+          </label>
+          <label class="check"><input type="checkbox" id="tSnake">
+            <span>Con rắn từ vựng<small>Tìm và tô màu từ, rồi viết dưới hình.</small></span>
+          </label>
+          <label class="check"><input type="checkbox" id="tCol">
+            <span>Read and colour<small>Nên dùng ảnh nét đen trắng.</small></span>
+          </label>
           <label class="check"><input type="checkbox" id="tMatch">
             <span>Nối ảnh với từ<small>Ảnh hai bên, từ ở giữa (đã xáo trộn), học sinh nối bằng bút.</small></span>
           </label>
@@ -505,10 +524,12 @@ async function load() {
     if (Array.isArray(d.words)) { state.words = d.words; state.nextId = d.nextId || (Math.max(0, ...d.words.map(w => w.id)) + 1); }
   }
 }
+const TYPE_BOX = { trace: '#tTrace', tick: '#tTick', match: '#tMatch', fill: '#tFill', scr: '#tScr', write: '#tWrite', tf: '#tTf', yn: '#tYn', first: '#tFirst', let: '#tLet', snake: '#tSnake', colour: '#tCol' };
 function normTypes(t) {
   const r = { ...DEFAULT_TYPES, ...(t || {}) };
-  r.trace = !!r.trace; r.tick = !!r.tick; r.match = !!r.match; r.fill = !!r.fill; r.scr = !!r.scr; r.write = !!r.write;
-  if (!r.trace && !r.tick && !r.match && !r.fill && !r.scr && !r.write) r.trace = true;
+  Object.keys(TYPE_BOX).forEach(k => { r[k] = !!r[k]; });
+  if (!Object.keys(TYPE_BOX).some(k => r[k])) r.trace = true;
+  r.pat = r.pat === 'none' ? 'none' : 'auto';
   return r;
 }
 
@@ -576,6 +597,28 @@ async function setWordImage(id, file, name, opts = {}) {
 
 /* ---------- worksheet HTML ---------- */
 const WS_CSS = `
+.g2{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:minmax(0,1fr);gap:4mm;flex:1;min-height:0}
+.cell{border:1.2px solid #333;border-radius:3mm;display:flex;flex-direction:column;align-items:center;gap:2mm;padding:2mm;min-height:0;overflow:hidden}
+.cell .pw{position:relative;flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center}
+.cell .pw .pic{max-width:100%;max-height:100%;object-fit:contain}
+.cell .st{display:flex;align-items:center;gap:4mm;font-size:14pt;font-weight:600;white-space:nowrap}
+.bx{width:10mm;height:10mm;border:1.8px solid #333}
+.yn{border:1.5px solid #333;border-radius:50%;padding:1mm 4mm;font-size:12pt}
+.bank{display:flex;flex-wrap:wrap;justify-content:center;gap:2mm 7mm;border:1.5px solid #333;border-radius:4mm;padding:3mm;margin-bottom:4mm;font-size:14pt}
+.bl{display:inline-block;width:5mm;margin-left:1mm;border-bottom:1.5px solid #333;height:5mm}
+.ring{position:relative;width:34mm;height:34mm;border:1.2px solid #333;border-radius:50%;flex:none}
+.ring .pw{overflow:hidden;position:absolute;inset:9mm;width:16mm;height:16mm}
+.ring .pic-emoji{font-size:28pt}
+.ring b{position:absolute;transform:translate(-50%,-50%);font-size:12pt}
+.lrow{flex:1;min-height:0;display:flex;align-items:center;gap:6mm}
+.sq{display:flex}.sq i{width:9mm;height:9mm;border:1px solid #333;margin-left:-1px;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:13pt}
+.c3 .st{font-size:11.5pt;gap:2mm}.c3 .bx{width:7mm;height:7mm}.c3 .bl{width:3.5mm}.c3 .yn{padding:.5mm 3mm;font-size:10pt}
+.lets{display:grid;grid-template-columns:1fr;grid-auto-rows:minmax(0,1fr);flex:1;min-height:0;gap:2mm}
+.lets.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.two .lrow{gap:2mm}.two .ring{width:28mm;height:28mm}.two .ring .pw{inset:7mm;width:14mm;height:14mm}.two .ring b{font-size:10pt}
+.two .sq{flex:1;min-width:0}.two .sq i{flex:0 1 6mm;width:6mm;height:7mm;font-size:11pt}
+.st.fw{gap:0}
+.col .pic{filter:grayscale(1) contrast(1.3)}
 @page{size:A4 portrait;margin:0}
 *{margin:0;padding:0;box-sizing:border-box}
 body{font-family:'Lexend',sans-serif;background:#fff;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -871,6 +914,71 @@ function scrPage(pg, first) {
   return h + '</div>';
 }
 
+/* ---------- new exercise types ---------- */
+const ONE_MAX = 12;
+const UNCOUNT = new Set('milk water rice bread juice meat cheese soup tea coffee sugar salt butter honey hair money music homework paper chocolate jam pasta'.split(' '));
+function itIs(word) {
+  const t = word.trim(), k = t.toLowerCase();
+  const art = (state.types.pat === 'none' || UNCOUNT.has(k)) ? '' : (/^[aeiou]/.test(k) ? 'an ' : 'a ');
+  return `It's ${art}${esc(k)}.`;
+}
+const pw = w => `<div class="pw">${picHTML(w)}</div>`;
+const grid = (cls, n, inner) => { const c = n > 8 ? 3 : 2; return `<div class="g2 ${cls}${c === 3 ? ' c3' : ''}" style="grid-template-columns:repeat(${c},minmax(0,1fr));max-height:${Math.ceil(n / c) * 75}mm">${inner}</div>`; };
+function judgePage(pg, mode) {
+  const n = pg.length, used = new Set(pg.map(w => key(w.text)));
+  const spare = shuffled([...distractorPool().values()].filter(v => !used.has(key(v))), mode + 'x');
+  const bad = shuffled(pg.map((_, i) => i), mode + pg.map(w => w.text)).slice(0, n < 2 ? 0 : Math.max(2, Math.floor(n / 2)));
+  const said = pg.map(w => w.text);
+  bad.forEach((i, j) => { said[i] = spare[j] || pg[bad[(j + 1) % bad.length]].text; });
+  return grid('', n, pg.map((w, i) => {
+    const ans = mode === 'tf' ? '<span class="bx"></span>' : '<span class="yn">Yes</span><span class="yn">No</span>';
+    return `<div class="cell">${pw(w)}<div class="st"><span>${itIs(said[i])}</span>${mode === 'tf' ? ans : ''}</div>${mode === 'yn' ? `<div class="st">${ans}</div>` : ''}</div>`;
+  }).join(''));
+}
+const bank = pg => `<div class="bank">${shuffled(pg, 'bank' + pg.map(w => w.text)).map(w => `<span>${esc(w.text.trim().toLowerCase())}</span>`).join('')}</div>`;
+function firstPage(pg) {
+  return bank(pg) + grid('', pg.length, pg.map(w => {
+    const c = [...w.text.trim().toLowerCase()];
+    return `<div class="cell">${pw(w)}<div class="st fw">${esc(c[0])}${c.slice(1).map(x => x === ' ' ? '&nbsp;&nbsp;' : '<span class="bl"></span>').join('')}</div></div>`;
+  }).join(''));
+}
+function letPage(pg) {
+  const two = pg.length > 5;
+  return `<div class="lets${two ? ' two' : ''}">` + pg.map((w, i) => {
+    const c = [...w.text.toLowerCase().replace(/\s/g, '')], mix = scramble(w.text);
+    const ring = mix.map((ch, j) => { const a = 2 * Math.PI * j / mix.length - Math.PI / 2; return `<b style="left:${50 + 39 * Math.cos(a)}%;top:${50 + 39 * Math.sin(a)}%">${esc(ch)}</b>`; }).join('');
+    const sq = c.map((ch, j) => `<i>${j === 0 || (j === 3 && c.length > 4) ? esc(ch) : ''}</i>`).join('');
+    return `<div class="lrow" style="max-height:46mm"><b>${i + 1}</b><div class="ring">${pw(w)}${ring}</div><div class="sq">${sq}</div></div>`;
+  }).join('') + '</div>';
+}
+function snakeSVG(text) {
+  const W = 700, step = 25, A = 38, perRow = 30, rows = Math.ceil(text.length / perRow);
+  let out = '';
+  for (let r = 0; r < rows; r++) {
+    const part = [...text.slice(r * perRow, (r + 1) * perRow)], y0 = 65 + r * 125;
+    const pts = [[20, y0]]; let d = 0, x = 20, y = y0, next = step / 2; const mids = [], cuts = [[20, y0]];
+    while (mids.length < part.length) {
+      const nx = x + .5, ny = y0 + A * Math.sin((nx - 20) / 45); d += Math.hypot(nx - x, ny - y);
+      const ang = Math.atan2(ny - y, nx - x); x = nx; y = ny; pts.push([x, y]);
+      if (d >= next) { if (cuts.length > mids.length) { mids.push([x, y, ang]); } else cuts.push([x, y, ang]); next += step / 2; }
+    }
+    while (d < part.length * step) { const nx = x + .5, ny = y0 + A * Math.sin((nx - 20) / 45); d += Math.hypot(nx - x, ny - y); x = nx; y = ny; pts.push([x, y]); }
+    const path = 'M' + pts.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('L');
+    out += `<path d="${path}" fill="none" stroke="#222" stroke-width="31"/><path d="${path}" fill="none" stroke="#fff" stroke-width="28"/>`;
+    cuts.slice(1).forEach(([cx, cy, a]) => { const dx = -Math.sin(a) * 14, dy = Math.cos(a) * 14; out += `<line x1="${cx - dx}" y1="${cy - dy}" x2="${cx + dx}" y2="${cy + dy}" stroke="#222"/>`; });
+    mids.forEach(([mx, my, a], j) => { out += `<text transform="translate(${mx} ${my}) rotate(${a * 180 / Math.PI})" text-anchor="middle" dominant-baseline="central" font-size="19">${esc(part[j])}</text>`; });
+  }
+  return `<svg viewBox="0 0 ${W} ${rows * 125 + 5}" style="width:100%;flex:none;max-height:100mm">${out}</svg>`;
+}
+function snakePage(pg) {
+  const text = pg.map(w => w.text.toLowerCase().replace(/\s/g, '')).join('');
+  return snakeSVG(text) + grid('', pg.length, shuffled(pg, 'sn' + text).map(w => `<div class="cell">${pw(w)}<div class="st">______________</div></div>`).join(''));
+}
+function colPage(pg) {
+  const cols = shuffled('red blue yellow green orange pink purple brown grey black'.split(' '), 'c' + pg.map(w => w.text));
+  return grid('col', pg.length, pg.map((w, i) => `<div class="cell">${pw(w)}<div class="st">The ${esc(w.text.trim().toLowerCase())} is ${cols[i % cols.length]}.</div></div>`).join(''));
+}
+
 /* every printed page, in order: tracing, then tick, then matching, then look-and-write, then unscramble, then fill */
 function pageList() {
   const vw = validWords(), pages = [];
@@ -886,6 +994,13 @@ function pageList() {
     }
   }
   if (state.types.tick) chunks(vw, 10).forEach(c => pages.push({ title: 'Look, read and tick.', body: tickPage(c) }));
+  const one = [...new Map(vw.map(w => [key(w.text), w])).values()].slice(0, ONE_MAX);
+  if (state.types.tf) pages.push({ title: 'Look and read. Put a tick (✓) or a cross (✗).', body: judgePage(one, 'tf') });
+  if (state.types.yn) pages.push({ title: 'Look and read. Circle Yes or No.', body: judgePage(one, 'yn') });
+  if (state.types.first) pages.push({ title: 'Complete the words.', body: firstPage(one) });
+  if (state.types.let) pages.push({ title: 'Look at the pictures and the letters. Complete the words.', body: letPage(one) });
+  if (state.types.snake) pages.push({ title: 'Find the words and colour them. Then write them under the pictures.', body: snakePage(one) });
+  if (state.types.colour) pages.push({ title: 'Read and colour.', body: colPage(one) });
   if (state.types.match) chunks(vw, 12).forEach(c => pages.push({ title: 'Look and match.', body: matchPage(c) }));
   if (state.types.write) chunks(vw, 10).forEach(c => pages.push({ title: 'Look and write. Use the words in the box.', body: writePage(c, !pages.length) }));
   if (state.types.scr) chunks(vw, 10).forEach(c => pages.push({ title: 'Look at the pictures. Look at the letters. Write the words.', body: scrPage(c, !pages.length) }));
@@ -975,7 +1090,9 @@ new ResizeObserver(() => requestAnimationFrame(fit)).observe($('#pvScroll'));
 function updateStatsOnly() {
   const vw = validWords(), pages = vw.length ? pageList().length : 0;
   $('#wordCount').textContent = `${vw.length} từ`;
-  $('#stats').textContent = pages ? `${pages} trang · ${Math.ceil(pages / 2)} tờ (in 2 mặt)` : '0 trang';
+  const extra = new Set(vw.map(w => key(w.text))).size - ONE_MAX;
+  const cut = extra > 0 && ['tf', 'yn', 'first', 'let', 'snake', 'colour'].some(k => state.types[k]);
+  $('#stats').textContent = (pages ? `${pages} trang · ${Math.ceil(pages / 2)} tờ (in 2 mặt)` : '0 trang') + (cut ? ` · dạng mới chỉ lấy ${ONE_MAX} từ đầu` : '');
 }
 function renderPreview() {
   const vw = validWords();
@@ -1195,14 +1312,16 @@ $('#autoLines').onchange = e => { state.autoLines = e.target.checked; syncVisibi
 $('#writeN').oninput = e => { state.writeN = Number(e.target.value); $('#writeNVal').textContent = state.writeN; schedule(); };
 
 function onTypeChange() {
-  const t = { trace: $('#tTrace').checked, tick: $('#tTick').checked, match: $('#tMatch').checked, fill: $('#tFill').checked, scr: $('#tScr').checked, write: $('#tWrite').checked };
-  if (!t.trace && !t.tick && !t.match && !t.fill && !t.scr && !t.write) { t.trace = true; $('#tTrace').checked = true; toast('Cần chọn ít nhất một dạng bài'); }
+  const t = { pat: $('#pat').value };
+  Object.entries(TYPE_BOX).forEach(([k, id]) => { t[k] = $(id).checked; });
+  if (!Object.keys(TYPE_BOX).some(k => t[k])) { t.trace = true; $('#tTrace').checked = true; toast('Cần chọn ít nhất một dạng bài'); }
   state.types = t; syncVisibility(); schedule();
 }
-['#tTrace', '#tTick', '#tMatch', '#tFill', '#tScr', '#tWrite'].forEach(s => $(s).addEventListener('change', onTypeChange));
+[...Object.values(TYPE_BOX), '#pat'].forEach(s => $(s).addEventListener('change', onTypeChange));
 function syncVisibility() {
   $('#traceOpts').hidden = !state.types.trace;
   $('#perPage').disabled = (state.traceFit || 'off') !== 'off';
+  $('#patWrap').hidden = !(state.types.tf || state.types.yn);
   $('#tickWrap').hidden = !state.types.tick;
   $('#fillWrap').hidden = !state.types.fill;
   $('#writeWrap').hidden = !(state.types.fill || state.types.scr || state.types.write);
@@ -1245,7 +1364,8 @@ function syncControls() {
   $('#perPage').value = state.perPage; $('#traceFit').value = state.traceFit || 'off'; $('#traceStyle').value = state.traceStyle || 'write';
   $('#sample').checked = state.sample;
   $('#repeat').value = state.repeat; $('#repeatVal').textContent = state.repeat;
-  $('#tTrace').checked = state.types.trace; $('#tTick').checked = state.types.tick; $('#tMatch').checked = state.types.match; $('#tFill').checked = state.types.fill; $('#tScr').checked = state.types.scr; $('#tWrite').checked = state.types.write;
+  Object.entries(TYPE_BOX).forEach(([k, id]) => { $(id).checked = !!state.types[k]; });
+  $('#pat').value = state.types.pat || 'auto';
   $('#fillN').value = String(state.fillN || 1);
   $('#autoWrite').checked = state.autoWrite; $('#autoLines').checked = state.autoLines;
   $('#writeN').value = state.writeN; $('#writeNVal').textContent = state.writeN;
