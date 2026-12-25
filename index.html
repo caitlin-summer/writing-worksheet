@@ -217,9 +217,6 @@ footer{margin-top:28px;text-align:center;color:var(--ink-2);font-size:12px}
             <input type="text" id="extras" placeholder="VD: pen, bell, head, garden" autocomplete="off" spellcheck="false">
             <p class="note" style="margin-top:6px">Mặc định các từ khác trong danh sách sẽ được dùng làm đáp án nhiễu.</p>
           </div>
-          <label class="check"><input type="checkbox" id="tTf">
-            <span>Tick or cross (✓ / ✗)<small>Ảnh + câu It's…, đúng đánh ✓, sai đánh ✗.</small></span>
-          </label>
           <label class="check"><input type="checkbox" id="tYn">
             <span>Yes or No<small>Ảnh + câu It's…, khoanh Yes hoặc No.</small></span>
           </label>
@@ -236,14 +233,15 @@ footer{margin-top:28px;text-align:center;color:var(--ink-2);font-size:12px}
           <label class="check"><input type="checkbox" id="tCol">
             <span>Read and colour<small>Nên dùng ảnh nét đen trắng.</small></span>
           </label>
+          <label class="check"><input type="checkbox" id="tCount">
+            <span>Count and write<small>Đếm hình, viết số bằng chữ (1–20).</small></span>
+          </label>
+          <div id="rangeWrap" hidden><label class="f" for="range">Ôn số</label><select id="range"><option value="1-20">1 – 20</option><option value="1-10">1 – 10</option><option value="11-20">11 – 20</option></select></div>
           <label class="check"><input type="checkbox" id="tMatch">
             <span>Nối ảnh với từ<small>Ảnh hai bên, từ ở giữa (đã xáo trộn), học sinh nối bằng bút.</small></span>
           </label>
           <label class="check"><input type="checkbox" id="tFill">
             <span>Điền chữ còn thiếu<small>VD: D_G → điền O. Mỗi từ kèm hình ảnh.</small></span>
-          </label>
-          <label class="check"><input type="checkbox" id="tScr">
-            <span>Sắp xếp chữ cái<small>Chữ cái bị xáo trộn, học sinh viết lại từ đúng. Kèm hình ảnh.</small></span>
           </label>
           <label class="check"><input type="checkbox" id="tWrite">
             <span>Look and write<small>Các từ cho sẵn trong ô chữ, học sinh nhìn hình và viết đúng từ vào dưới hình.</small></span>
@@ -524,12 +522,13 @@ async function load() {
     if (Array.isArray(d.words)) { state.words = d.words; state.nextId = d.nextId || (Math.max(0, ...d.words.map(w => w.id)) + 1); }
   }
 }
-const TYPE_BOX = { trace: '#tTrace', tick: '#tTick', match: '#tMatch', fill: '#tFill', scr: '#tScr', write: '#tWrite', tf: '#tTf', yn: '#tYn', first: '#tFirst', let: '#tLet', snake: '#tSnake', colour: '#tCol' };
+const TYPE_BOX = { trace: '#tTrace', tick: '#tTick', match: '#tMatch', fill: '#tFill', write: '#tWrite', yn: '#tYn', first: '#tFirst', let: '#tLet', snake: '#tSnake', colour: '#tCol', count: '#tCount' };
 function normTypes(t) {
-  const r = { ...DEFAULT_TYPES, ...(t || {}) };
+  const r = { ...(t || {}) };
   Object.keys(TYPE_BOX).forEach(k => { r[k] = !!r[k]; });
   if (!Object.keys(TYPE_BOX).some(k => r[k])) r.trace = true;
   r.pat = r.pat === 'none' ? 'none' : 'auto';
+  r.range = ['1-10', '11-20'].includes(r.range) ? r.range : '1-20';
   return r;
 }
 
@@ -613,10 +612,22 @@ const WS_CSS = `
 .lrow{flex:1;min-height:0;display:flex;align-items:center;gap:6mm}
 .sq{display:flex}.sq i{width:9mm;height:9mm;border:1px solid #333;margin-left:-1px;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:13pt}
 .c3 .st{font-size:11.5pt;gap:2mm}.c3 .bx{width:7mm;height:7mm}.c3 .bl{width:3.5mm}.c3 .yn{padding:.5mm 3mm;font-size:10pt}
-.lets{display:grid;grid-template-columns:1fr;grid-auto-rows:minmax(0,1fr);flex:1;min-height:0;gap:2mm}
-.lets.two{grid-template-columns:repeat(2,minmax(0,1fr))}
-.two .lrow{gap:2mm}.two .ring{width:28mm;height:28mm}.two .ring .pw{inset:7mm;width:14mm;height:14mm}.two .ring b{font-size:10pt}
-.two .sq{flex:1;min-width:0}.two .sq i{flex:0 1 6mm;width:6mm;height:7mm;font-size:11pt}
+.lets{display:grid;grid-auto-rows:minmax(0,1fr);flex:1;min-height:0;gap:2mm}
+.lcell{display:flex;align-items:center;gap:2mm;min-height:0}
+.ans2{flex:1;min-width:0;display:flex;flex-direction:column;gap:9mm}.wl{border-bottom:1.6px solid #333}
+.lcell .num{width:5mm;align-self:flex-start;font-size:10pt}
+.lcell .ring{width:var(--d);height:var(--d)}
+.lcell .ring b{font-size:10pt}
+.lcell .ring .pw{inset:21%;width:58%;height:58%}
+.lcell .ring .pic{inset:0;width:100%;height:100%}
+.lcell .ring .pic-emoji{font-size:calc(var(--d) * .4)}
+.lcell .sq i{width:var(--q);height:var(--q);font-size:11pt}
+.extag{z-index:1}.cell{position:relative}
+.many{flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center;margin-top:4mm}
+.many>div{display:grid;justify-content:center}
+.many img,.many span{width:var(--z);height:var(--z);object-fit:contain;padding:.4mm;box-sizing:border-box;display:flex;align-items:center;justify-content:center;line-height:1;font-size:calc(var(--z) * .75)}
+.ex{background:#f1f1f1;position:relative}.extag{position:absolute;left:2mm;top:1.5mm;font-size:10pt}
+.ans{display:inline-block;min-width:32mm;height:7mm;border-bottom:1.6px solid #333;text-align:center;font-family:Andika,sans-serif;font-weight:400}
 .st.fw{gap:0}
 .col .pic{filter:grayscale(1) contrast(1.3)}
 @page{size:A4 portrait;margin:0}
@@ -899,23 +910,8 @@ function scramble(t) {
   for (let i = 0; i < 30; i++) { out = shuffled(chars, 's|' + t + '|' + i); if (out.join('') !== chars.join('')) break; }
   return out;
 }
-function scrPage(pg, first) {
-  const Hr = Math.min(availMM(first) / pg.length, 60), inner = Hr - 3;
-  const slotH = Hr >= 36 ? 10 : 7.5, midGap = 1.5;
-  const wf = writeFit(inner - slotH - midGap - 0.5);
-  let h = `<div class="scr-list${pg.length > 6 ? ' dn' : ''}" style="max-height:${pg.length * 60}mm;--sh:${slotH}mm">`;
-  pg.forEach((w, i) => {
-    const t = w.text.trim(), n = [...t].filter(c => c !== ' ').length;
-    const fs = (n <= 5 ? 20 : n <= 7 ? 17 : n <= 9 ? 14 : 11) - (pg.length > 6 ? 2 : 0);
-    let slots = '';
-    [...t].forEach(c => { slots += c === ' ' ? '<span class="gap"></span>' : '<span class="slot"></span>'; });
-    h += `<div class="scr-row"><div class="scr-num">${i + 1}</div><div class="scr-pic pic-wrap">${picHTML(w)}</div><div class="scr-mid" style="gap:${midGap}mm"><div class="scr-slots">${slots}</div><div class="scr-write">${writeRows(wf)}</div></div><div class="scr-bub" style="font-size:${fs}pt">${esc(scramble(t).join(' '))}</div></div>`;
-  });
-  return h + '</div>';
-}
-
 /* ---------- new exercise types ---------- */
-const ONE_MAX = 12;
+const ONE_MAX = 12, LET_MAX = 16;
 const UNCOUNT = new Set('milk water rice bread juice meat cheese soup tea coffee sugar salt butter honey hair money music homework paper chocolate jam pasta'.split(' '));
 function itIs(word) {
   const t = word.trim(), k = t.toLowerCase();
@@ -927,12 +923,15 @@ const grid = (cls, n, inner) => { const c = n > 8 ? 3 : 2; return `<div class="g
 function judgePage(pg, mode) {
   const n = pg.length, used = new Set(pg.map(w => key(w.text)));
   const spare = shuffled([...distractorPool().values()].filter(v => !used.has(key(v))), mode + 'x');
-  const bad = shuffled(pg.map((_, i) => i), mode + pg.map(w => w.text)).slice(0, n < 2 ? 0 : Math.max(2, Math.floor(n / 2)));
+  const ids = pg.map((_, i) => i).slice(mode === 'yn' ? 1 : 0); // yn: cell 0 is the solved example
+  const bad = shuffled(ids, mode + pg.map(w => w.text)).slice(0, ids.length < 2 ? 0 : Math.max(2, Math.floor(ids.length / 2)));
   const said = pg.map(w => w.text);
   bad.forEach((i, j) => { said[i] = spare[j] || pg[bad[(j + 1) % bad.length]].text; });
   return grid('', n, pg.map((w, i) => {
-    const ans = mode === 'tf' ? '<span class="bx"></span>' : '<span class="yn">Yes</span><span class="yn">No</span>';
-    return `<div class="cell">${pw(w)}<div class="st"><span>${itIs(said[i])}</span>${mode === 'tf' ? ans : ''}</div>${mode === 'yn' ? `<div class="st">${ans}</div>` : ''}</div>`;
+    const ex = mode === 'yn' && i === 0;
+    const tail = mode === 'tf' ? '<span class="bx"></span>' : '';
+    const line = mode === 'yn' ? `<div class="st"><span class="ans">${ex ? 'yes' : ''}</span></div>` : '';
+    return `<div class="cell${ex ? ' ex' : ''}">${ex ? '<b class="extag">Example</b>' : ''}${pw(w)}<div class="st"><span>${itIs(said[i])}</span>${tail}</div>${line}</div>`;
   }).join(''));
 }
 const bank = pg => `<div class="bank">${shuffled(pg, 'bank' + pg.map(w => w.text)).map(w => `<span>${esc(w.text.trim().toLowerCase())}</span>`).join('')}</div>`;
@@ -942,41 +941,89 @@ function firstPage(pg) {
     return `<div class="cell">${pw(w)}<div class="st fw">${esc(c[0])}${c.slice(1).map(x => x === ' ' ? '&nbsp;&nbsp;' : '<span class="bl"></span>').join('')}</div></div>`;
   }).join(''));
 }
-function letPage(pg) {
-  const two = pg.length > 5;
-  return `<div class="lets${two ? ' two' : ''}">` + pg.map((w, i) => {
+function letPage(pg, first) {
+  const n = pg.length, cols = n <= 4 ? 1 : 2, rows = Math.ceil(n / cols);
+  const D = Math.max(24, Math.min(Math.floor((availMM(first) - 6) / rows) - 2, 50));
+  return `<div class="lets" style="grid-template-columns:repeat(${cols},minmax(0,1fr));--d:${D}mm">` + pg.map((w, i) => {
     const c = [...w.text.toLowerCase().replace(/\s/g, '')], mix = scramble(w.text);
-    const ring = mix.map((ch, j) => { const a = 2 * Math.PI * j / mix.length - Math.PI / 2; return `<b style="left:${50 + 39 * Math.cos(a)}%;top:${50 + 39 * Math.sin(a)}%">${esc(ch)}</b>`; }).join('');
+    const ring = mix.map((ch, j) => { const a = 2 * Math.PI * j / mix.length - Math.PI / 2; return `<b style="left:${50 + 41 * Math.cos(a)}%;top:${50 + 41 * Math.sin(a)}%">${esc(ch)}</b>`; }).join('');
     const sq = c.map((ch, j) => `<i>${j === 0 || (j === 3 && c.length > 4) ? esc(ch) : ''}</i>`).join('');
-    return `<div class="lrow" style="max-height:46mm"><b>${i + 1}</b><div class="ring">${pw(w)}${ring}</div><div class="sq">${sq}</div></div>`;
+    const q = Math.min(7, Math.floor(((184 / cols) - D - 10) / c.length * 10) / 10);
+    return `<div class="lcell"><b class="num">${i + 1}</b><div class="ring">${pw(w)}${ring}</div><div class="ans2"><div class="sq" style="--q:${q}mm">${sq}</div><div class="wl"></div></div></div>`;
   }).join('') + '</div>';
 }
-function snakeSVG(text) {
-  const W = 700, step = 25, A = 38, perRow = 30, rows = Math.ceil(text.length / perRow);
+function snakeSVG(snakes) {
+  const W = 700, A = 30, rows = snakes.length;
   let out = '';
   for (let r = 0; r < rows; r++) {
-    const part = [...text.slice(r * perRow, (r + 1) * perRow)], y0 = 65 + r * 125;
-    const pts = [[20, y0]]; let d = 0, x = 20, y = y0, next = step / 2; const mids = [], cuts = [[20, y0]];
+    const part = [...snakes[r]], step = Math.min(26, 640 / part.length), y0 = 50 + r * 100;
+    const pts = [[50, y0]]; let d = 0, x = 50, y = y0, next = step / 2; const mids = [], cuts = [[50, y0]];
     while (mids.length < part.length) {
-      const nx = x + .5, ny = y0 + A * Math.sin((nx - 20) / 45); d += Math.hypot(nx - x, ny - y);
+      const nx = x + .5, ny = y0 + A * Math.sin((nx - 50) / 45); d += Math.hypot(nx - x, ny - y);
       const ang = Math.atan2(ny - y, nx - x); x = nx; y = ny; pts.push([x, y]);
       if (d >= next) { if (cuts.length > mids.length) { mids.push([x, y, ang]); } else cuts.push([x, y, ang]); next += step / 2; }
     }
-    while (d < part.length * step) { const nx = x + .5, ny = y0 + A * Math.sin((nx - 20) / 45); d += Math.hypot(nx - x, ny - y); x = nx; y = ny; pts.push([x, y]); }
+    while (d < part.length * step) { const nx = x + .5, ny = y0 + A * Math.sin((nx - 50) / 45); d += Math.hypot(nx - x, ny - y); x = nx; y = ny; pts.push([x, y]); }
     const path = 'M' + pts.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('L');
     out += `<path d="${path}" fill="none" stroke="#222" stroke-width="31"/><path d="${path}" fill="none" stroke="#fff" stroke-width="28"/>`;
     cuts.slice(1).forEach(([cx, cy, a]) => { const dx = -Math.sin(a) * 14, dy = Math.cos(a) * 14; out += `<line x1="${cx - dx}" y1="${cy - dy}" x2="${cx + dx}" y2="${cy + dy}" stroke="#222"/>`; });
-    mids.forEach(([mx, my, a], j) => { out += `<text transform="translate(${mx} ${my}) rotate(${a * 180 / Math.PI})" text-anchor="middle" dominant-baseline="central" font-size="19">${esc(part[j])}</text>`; });
+    const deg = (p, q) => Math.atan2(q[1] - p[1], q[0] - p[0]) * 180 / Math.PI, end = pts[pts.length - 1];
+    out += `<g transform="translate(50 ${y0}) rotate(${deg(pts[0], pts[1])})" fill="#fff" stroke="#222" stroke-width="1.6"><path d="M0 -15Q-22 -9 -44 -17Q-32 8 0 15"/></g>`;
+    out += `<g transform="translate(${end[0]} ${end[1]}) rotate(${deg(pts[pts.length - 2], end)})" stroke="#222" stroke-width="1.6" fill="none"><path d="M40 0h9l7 -6M49 0l7 6"/><path fill="#fff" d="M0 -15C10 -24 42 -20 42 0C42 20 10 24 0 15"/><circle cx="22" cy="-8" r="4" fill="#222"/><circle cx="22" cy="8" r="4" fill="#222"/></g>`;
+    mids.forEach(([mx, my, a], j) => { out += `<text transform="translate(${mx} ${my}) rotate(${a * 180 / Math.PI})" text-anchor="middle" dominant-baseline="central" font-size="${Math.min(19, step * .85)}">${esc(part[j])}</text>`; });
   }
-  return `<svg viewBox="0 0 ${W} ${rows * 125 + 5}" style="width:100%;flex:none;max-height:100mm">${out}</svg>`;
+  return `<svg viewBox="0 0 ${W} ${rows * 100}" style="width:100%;flex:none;max-height:100mm">${out}</svg>`;
+}
+/* whole words only; every snake holds at least 3 words (when there are 3+), balanced by length */
+function snakeGroups(pg) {
+  const n = pg.length, k = Math.max(1, Math.min(Math.ceil(n / 4), Math.floor(n / 3)));
+  const g = Array.from({ length: k }, (_, i) => ({ max: Math.floor(n / k) + (i < n % k ? 1 : 0), words: [], len: 0 }));
+  pg.map(w => w.text.toLowerCase().replace(/\s/g, '')).sort((a, b) => b.length - a.length).forEach(t => {
+    const to = g.filter(x => x.words.length < x.max).sort((a, b) => a.len - b.len)[0];
+    to.words.push(t); to.len += t.length;
+  });
+  return g.map((x, i) => shuffled(x.words, 'g' + i + x.words).join(''));
 }
 function snakePage(pg) {
-  const text = pg.map(w => w.text.toLowerCase().replace(/\s/g, '')).join('');
-  return snakeSVG(text) + grid('', pg.length, shuffled(pg, 'sn' + text).map(w => `<div class="cell">${pw(w)}<div class="st">______________</div></div>`).join(''));
+  const snakes = snakeGroups(pg), text = snakes.join('');
+  return snakeSVG(snakes) + grid('', pg.length, shuffled(pg, 'sn' + text).map(w => `<div class="cell">${pw(w)}<div class="st">______________</div></div>`).join(''));
 }
 function colPage(pg) {
   const cols = shuffled('red blue yellow green orange pink purple brown grey black'.split(' '), 'c' + pg.map(w => w.text));
   return grid('col', pg.length, pg.map((w, i) => `<div class="cell">${pw(w)}<div class="st">The ${esc(w.text.trim().toLowerCase())} is ${cols[i % cols.length]}.</div></div>`).join(''));
+}
+
+/* count and write */
+const NUMS = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split(' ');
+const IRREG = { mouse: 'mice', sheep: 'sheep', fish: 'fish', child: 'children', man: 'men', woman: 'women', foot: 'feet', tooth: 'teeth', person: 'people', goose: 'geese', leaf: 'leaves', knife: 'knives', tomato: 'tomatoes', potato: 'potatoes' };
+const isPlural = t => /[^su]s$/.test(t) && t !== 'bus';
+function plural(t) {
+  if (IRREG[t]) return IRREG[t];
+  if (isPlural(t)) return t;
+  if (/(s|x|ch|sh)$/.test(t)) return t + 'es';
+  return /[^aeiou]y$/.test(t) ? t.slice(0, -1) + 'ies' : t + 's';
+}
+/* unique countable words, each with a different number */
+function countItems(vw) {
+  const words = [...new Map(vw.map(w => [key(w.text), w])).values()].filter(w => !UNCOUNT.has(w.text.trim().toLowerCase()));
+  const [lo, hi] = (state.types.range || '1-20').split('-').map(Number);
+  const items = words.slice(0, Math.min(ONE_MAX, hi - lo + 1));
+  const nums = shuffled(Array.from({ length: hi - lo + 1 }, (_, i) => lo + i), 'n' + items.map(w => w.text)).slice(0, items.length);
+  // a word already plural (grapes) must not get the number one
+  items.forEach((w, i) => { if (nums[i] === 1 && isPlural(w.text.trim().toLowerCase())) { const j = items.findIndex(x => !isPlural(x.text.trim().toLowerCase())); if (j >= 0) [nums[i], nums[j]] = [nums[j], nums[i]]; else nums[i] = hi; } });
+  return items.map((w, i) => ({ w, n: nums[i] }));
+}
+function countPage(items, first) {
+  const len = items.length, cols = len <= 2 ? 1 : len <= 6 ? 2 : 3, rows = Math.ceil(len / cols);
+  const H = Math.min((availMM(first) - 6) / rows, 75), aw = 184 / cols - 9, ah = H - 29;
+  return `<div class="g2" style="grid-template-columns:repeat(${cols},minmax(0,1fr));max-height:${rows * H}mm">` + items.map(({ w, n }, i) => {
+    let best = 0, c = 1;
+    for (let k = 1; k <= n; k++) { const z = Math.min(aw / k, ah / Math.ceil(n / k), 26); if (z > best) { best = z; c = k; } }
+    const d = Math.floor(best * 10) / 10;
+    const one = w.image ? `<img src="${w.image}" alt="">` : `<span>${esc(w.emoji)}</span>`;
+    const t = w.text.trim().toLowerCase();
+    return `<div class="cell${i ? '' : ' ex'}"><b class="extag">${String.fromCharCode(97 + i)}${i ? '' : ' · Example'}</b><div class="many"><div style="grid-template-columns:repeat(${c},${d}mm);--z:${d}mm">${one.repeat(n)}</div></div><span class="ans">${i ? '' : NUMS[n]}</span><div class="st">${esc(n === 1 ? t : plural(t))}</div></div>`;
+  }).join('') + '</div>';
 }
 
 /* every printed page, in order: tracing, then tick, then matching, then look-and-write, then unscramble, then fill */
@@ -995,15 +1042,14 @@ function pageList() {
   }
   if (state.types.tick) chunks(vw, 10).forEach(c => pages.push({ title: 'Look, read and tick.', body: tickPage(c) }));
   const one = [...new Map(vw.map(w => [key(w.text), w])).values()].slice(0, ONE_MAX);
-  if (state.types.tf) pages.push({ title: 'Look and read. Put a tick (✓) or a cross (✗).', body: judgePage(one, 'tf') });
-  if (state.types.yn) pages.push({ title: 'Look and read. Circle Yes or No.', body: judgePage(one, 'yn') });
+  if (state.types.yn) pages.push({ title: 'Look and read. Write yes or no.', body: judgePage(one, 'yn') });
   if (state.types.first) pages.push({ title: 'Complete the words.', body: firstPage(one) });
-  if (state.types.let) pages.push({ title: 'Look at the pictures and the letters. Complete the words.', body: letPage(one) });
+  if (state.types.let) pages.push({ title: 'Look at the pictures and the letters. Complete the words.', body: letPage([...new Map(vw.map(w => [key(w.text), w])).values()].slice(0, LET_MAX), !pages.length) });
   if (state.types.snake) pages.push({ title: 'Find the words and colour them. Then write them under the pictures.', body: snakePage(one) });
   if (state.types.colour) pages.push({ title: 'Read and colour.', body: colPage(one) });
+  if (state.types.count) { const c = countItems(vw); if (c.length) pages.push({ title: 'How many are there? Count and write.', body: countPage(c, !pages.length) }); }
   if (state.types.match) chunks(vw, 12).forEach(c => pages.push({ title: 'Look and match.', body: matchPage(c) }));
   if (state.types.write) chunks(vw, 10).forEach(c => pages.push({ title: 'Look and write. Use the words in the box.', body: writePage(c, !pages.length) }));
-  if (state.types.scr) chunks(vw, 10).forEach(c => pages.push({ title: 'Look at the pictures. Look at the letters. Write the words.', body: scrPage(c, !pages.length) }));
   if (state.types.fill) chunks(vw, 10).forEach(c => pages.push({ title: 'Look and fill in the missing letters.', body: fillPage(c, !pages.length) }));
   return pages;
 }
@@ -1090,9 +1136,10 @@ new ResizeObserver(() => requestAnimationFrame(fit)).observe($('#pvScroll'));
 function updateStatsOnly() {
   const vw = validWords(), pages = vw.length ? pageList().length : 0;
   $('#wordCount').textContent = `${vw.length} từ`;
-  const extra = new Set(vw.map(w => key(w.text))).size - ONE_MAX;
-  const cut = extra > 0 && ['tf', 'yn', 'first', 'let', 'snake', 'colour'].some(k => state.types[k]);
-  $('#stats').textContent = (pages ? `${pages} trang · ${Math.ceil(pages / 2)} tờ (in 2 mặt)` : '0 trang') + (cut ? ` · dạng mới chỉ lấy ${ONE_MAX} từ đầu` : '');
+  const total = new Set(vw.map(w => key(w.text))).size, notes = [];
+  if (total > ONE_MAX && ['yn', 'first', 'snake', 'colour', 'count'].some(k => state.types[k])) notes.push(`dạng mới lấy ${ONE_MAX} từ đầu`);
+  if (total > LET_MAX && state.types.let) notes.push(`chữ quanh hình lấy ${LET_MAX} từ đầu`);
+  $('#stats').textContent = (pages ? `${pages} trang · ${Math.ceil(pages / 2)} tờ (in 2 mặt)` : '0 trang') + notes.map(x => ' · ' + x).join('');
 }
 function renderPreview() {
   const vw = validWords();
@@ -1312,16 +1359,17 @@ $('#autoLines').onchange = e => { state.autoLines = e.target.checked; syncVisibi
 $('#writeN').oninput = e => { state.writeN = Number(e.target.value); $('#writeNVal').textContent = state.writeN; schedule(); };
 
 function onTypeChange() {
-  const t = { pat: $('#pat').value };
+  const t = { pat: $('#pat').value, range: $('#range').value };
   Object.entries(TYPE_BOX).forEach(([k, id]) => { t[k] = $(id).checked; });
   if (!Object.keys(TYPE_BOX).some(k => t[k])) { t.trace = true; $('#tTrace').checked = true; toast('Cần chọn ít nhất một dạng bài'); }
   state.types = t; syncVisibility(); schedule();
 }
-[...Object.values(TYPE_BOX), '#pat'].forEach(s => $(s).addEventListener('change', onTypeChange));
+[...Object.values(TYPE_BOX), '#pat', '#range'].forEach(s => $(s).addEventListener('change', onTypeChange));
 function syncVisibility() {
   $('#traceOpts').hidden = !state.types.trace;
   $('#perPage').disabled = (state.traceFit || 'off') !== 'off';
   $('#patWrap').hidden = !(state.types.tf || state.types.yn);
+  $('#rangeWrap').hidden = !state.types.count;
   $('#tickWrap').hidden = !state.types.tick;
   $('#fillWrap').hidden = !state.types.fill;
   $('#writeWrap').hidden = !(state.types.fill || state.types.scr || state.types.write);
@@ -1366,6 +1414,7 @@ function syncControls() {
   $('#repeat').value = state.repeat; $('#repeatVal').textContent = state.repeat;
   Object.entries(TYPE_BOX).forEach(([k, id]) => { $(id).checked = !!state.types[k]; });
   $('#pat').value = state.types.pat || 'auto';
+  $('#range').value = state.types.range || '1-20';
   $('#fillN').value = String(state.fillN || 1);
   $('#autoWrite').checked = state.autoWrite; $('#autoLines').checked = state.autoLines;
   $('#writeN').value = state.writeN; $('#writeNVal').textContent = state.writeN;
