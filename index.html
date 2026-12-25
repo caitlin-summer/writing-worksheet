@@ -245,7 +245,7 @@ footer{margin-top:28px;text-align:center;color:var(--ink-2);font-size:12px}
           </label>
           <div id="writeWrap" hidden>
             <label class="check"><input type="checkbox" id="autoWrite">
-              <span>Tự động thêm nhiều dòng viết nhất có thể<small>Ít từ thì nhiều dòng, nhiều từ thì tự co lại cho vừa 1 trang (Look and write, điền chữ, sắp xếp chữ cái).</small></span>
+              <span>Tự động thêm nhiều dòng viết nhất có thể<small>Ít từ thì nhiều dòng, nhiều từ thì tự co lại cho vừa trang (mọi dạng có phần viết).</small></span>
             </label>
             <div id="writeNWrap">
               <label class="f" for="writeN">Số dòng viết cả từ (tự chọn): <span class="range-val" id="writeNVal"></span></label>
@@ -291,15 +291,6 @@ footer{margin-top:28px;text-align:center;color:var(--ink-2);font-size:12px}
                 <option value="3">3 từ / trang</option>
                 <option value="4">4 từ / trang</option>
               </select>
-            </div>
-          </div>
-          <div style="margin-top:14px" id="sampleBox">
-            <label class="check"><input type="checkbox" id="sample">
-              <span>Thêm dòng mẫu mờ để tô theo<small>Dòng đầu tiên in sẵn từ màu xám nhạt.</small></span>
-            </label>
-            <div id="repeatWrap" style="margin-top:10px" hidden>
-              <label class="f" for="repeat">Số lần lặp từ trên dòng mẫu: <span class="range-val" id="repeatVal"></span></label>
-              <input type="range" id="repeat" min="1" max="10" step="1">
             </div>
           </div>
         </div>
@@ -609,7 +600,7 @@ const WS_CSS = `
 .c3 .st{font-size:11.5pt;gap:2mm}.c3 .bx{width:7mm;height:7mm}.c3 .yn{padding:.5mm 3mm;font-size:10pt}
 .lets{display:grid;grid-auto-rows:minmax(0,1fr);flex:1;min-height:0;gap:2mm}
 .lcell{display:flex;align-items:center;gap:2mm;min-height:0}
-.ans2{flex:1;min-width:0;display:flex;flex-direction:column;gap:9mm}.wl{border-bottom:1.6px solid #333}
+.ans2{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:1mm}.ans2 .cls{width:100%}
 .lcell .num{width:5mm;align-self:flex-start;font-size:10pt}
 .lcell .ring{width:var(--d);height:var(--d)}
 .lcell .ring b{font-size:10pt}
@@ -624,8 +615,10 @@ const WS_CSS = `
 .ex{background:#f1f1f1;position:relative}.extag{position:absolute;left:2mm;top:1.5mm;font-size:10pt}
 .ans{display:inline-block;min-width:32mm;height:7mm;border-bottom:1.6px solid #333;text-align:center;font-family:Andika,sans-serif;font-weight:400}
 .col .pic{filter:grayscale(1) contrast(1.3)}
-.cw{flex:none;width:94%;height:9mm;line-height:11mm;border-bottom:1.6px solid #333;text-align:center;white-space:nowrap;font-family:Andika,sans-serif;font-size:12pt}
+.cls{flex:none;width:94%}
+.cw{border-bottom:1.6px solid #333;text-align:center;white-space:nowrap;font-family:Andika,sans-serif;font-size:12pt}
 .c3 .cw{font-size:10pt}
+.st.cnt{gap:2mm;font-size:12pt}.st.cnt .ans{min-width:22mm}
 .hand{font-family:Andika,sans-serif;font-weight:400}
 .word-block,.tick-block,.fill-block,.lw-block,.lcell{position:relative}
 .trace-line.model.eg span{color:#000;font-family:Andika,sans-serif}
@@ -769,7 +762,6 @@ function traceFit(n, dash) {
     // lines are spread evenly: rule -> line -> ... -> line -> rule, every gap equal. Keep each gap >= 30px (room to write), <= 72px.
     const wantL = state.autoLines ? 20 : state.lines, minGap = 30;
     let L = Math.max(1, Math.min(wantL, Math.floor(hb / minGap) - 1));
-    if (state.sample && L < 2 && wantL >= 2) L = 2;
     const P = Math.min(72, hb / (L + 1));
     return { ...base, L, s: Math.max(0.7, Math.min(1, P / 36)), mh: (L + 1) * 72 + 2 };
   }
@@ -798,7 +790,6 @@ function tracePage(pg, shrink, first) {
     for (let i = 0; i < f.L; i++) {
       if (dash) h += dashRow(w.text, eg && i === 0);
       else if (eg && i === 0) h += `<div class="trace-line model eg"><span>${esc(w.text)}</span></div>`;
-      else if (i === 0 && state.sample) h += `<div class="trace-line model"><span>${Array(state.repeat).fill(esc(w.text)).join(' ')}</span></div>`;
       else h += '<div class="trace-line"></div>';
     }
     h += '</div></div>';
@@ -897,6 +888,9 @@ function writeFit(space, maxL) {
   L = Math.max(1, Math.min(maxL || 12, L));
   return { L, rh: Math.max(3.5, Math.min(9, space / L)) };
 }
+/* stacked write-lines used inside a cell; `first` is the text shown on line 1 (the example) */
+const copyRows = (f, first) => `<div class="cls">${Array.from({ length: f.L }, (_, i) => `<div class="cw" style="height:${f.rh.toFixed(2)}mm;line-height:${(f.rh * 1.25).toFixed(2)}mm">${!i && first ? first : ''}</div>`).join('')}</div>`;
+const rowH = (first, rows, used = 0) => Math.min((availMM(first) - used - (rows - 1) * 4 - 2) / rows, 120);
 const writeRows = (f, eg) => Array.from({ length: f.L }, (_, i) => `<div class="wrow" style="height:${f.rh.toFixed(2)}mm">${i === 0 ? '<span>Write:</span>' + (eg ? `<span class="hand">${esc(eg)}</span>` : '') : ''}</div>`).join('');
 function fillPage(pg, first, example) {
   const rows = Math.ceil(pg.length / 2), gapMM = pg.length > 8 ? 3 : 4;
@@ -941,7 +935,7 @@ function itIs(word) {
   return `It's ${art}${esc(k)}.`;
 }
 const pw = w => `<div class="pw">${picHTML(w)}</div>`;
-const grid = (cls, n, inner) => { const c = n > 8 ? 3 : 2; return `<div class="g2 ${cls}${c === 3 ? ' c3' : ''}" style="grid-template-columns:repeat(${c},minmax(0,1fr));max-height:${Math.ceil(n / c) * 75}mm">${inner}</div>`; };
+const grid = (cls, n, inner, rowMax = 75) => { const c = n > 8 ? 3 : 2; return `<div class="g2 ${cls}${c === 3 ? ' c3' : ''}" style="grid-template-columns:repeat(${c},minmax(0,1fr));max-height:${Math.ceil(n / c) * rowMax}mm">${inner}</div>`; };
 function judgePage(pg, mode) {
   const n = pg.length, used = new Set(pg.map(w => key(w.text)));
   const spare = shuffled([...distractorPool().values()].filter(v => !used.has(key(v))), mode + 'x');
@@ -958,13 +952,15 @@ function judgePage(pg, mode) {
 }
 function letPage(pg, first) {
   const n = pg.length, cols = n <= 4 ? 1 : 2, rows = Math.ceil(n / cols);
-  const D = Math.max(24, Math.min(Math.floor((availMM(first) - 6) / rows) - 2, 50));
+  const H = (availMM(first) - 6 - (rows - 1) * 2) / rows, D = Math.max(24, Math.min(Math.floor(H) - 2, n <= 4 ? 50 : 42));
   return `<div class="lets" style="grid-template-columns:repeat(${cols},minmax(0,1fr));--d:${D}mm">` + pg.map((w, i) => {
     const c = [...w.text.toLowerCase().replace(/\s/g, '')], mix = scramble(w.text);
     const ring = mix.map((ch, j) => { const a = 2 * Math.PI * j / mix.length - Math.PI / 2; return `<b style="left:${50 + 41 * Math.cos(a)}%;top:${50 + 41 * Math.sin(a)}%">${esc(ch)}</b>`; }).join('');
     const sq = c.map((ch, j) => `<i>${!i || j === 0 || (j === 3 && c.length > 4) ? esc(ch) : ''}</i>`).join('');
     const q = Math.min(7, Math.floor(((184 / cols) - D - 10) / c.length * 10) / 10);
-    return `<div class="lcell${i ? '' : ' ex'}"><b class="num">${i + 1}</b><div class="ring">${pw(w)}${ring}</div><div class="ans2">${i ? '' : '<b style="font-size:10pt;margin-bottom:-7mm">Example</b>'}<div class="sq" style="--q:${q}mm">${sq}</div><div class="wl hand" style="text-align:center">${i ? '' : esc(w.text.trim().toLowerCase())}</div></div></div>`;
+    const wf = writeFit(H - q - 3);
+    if (!i && wf.L > 1) wf.L--; // the Example label takes one line
+    return `<div class="lcell${i ? '' : ' ex'}"><b class="num">${i + 1}</b><div class="ring">${pw(w)}${ring}</div><div class="ans2">${i ? '' : '<b style="font-size:10pt">Example</b>'}<div class="sq" style="--q:${q}mm">${sq}</div>${copyRows(wf, i ? '' : esc(w.text.trim().toLowerCase()))}</div></div>`;
   }).join('') + '</div>';
 }
 function snakeSVG(snakes, mark) {
@@ -1000,19 +996,23 @@ function snakeGroups(pg) {
   });
   return g.map((x, i) => shuffled(x.words, 'g' + i + x.words));
 }
-function snakePage(pg) {
+function snakePage(pg, first) {
   const groups = snakeGroups(pg), snakes = groups.map(g => g.join('')), text = snakes.join('');
   const cells = shuffled(pg, 'sn' + text), exWord = cells[0].text.toLowerCase().replace(/\s/g, '');
   const row = groups.findIndex(g => g.includes(exWord)), from = groups[row].slice(0, groups[row].indexOf(exWord)).join('').length;
+  const gridRows = Math.ceil(pg.length / (pg.length > 8 ? 3 : 2)), H = rowH(first, gridRows, Math.min(100, snakes.length * 27));
+  const wf = writeFit(H - Math.max(18, Math.min(32, H * .4)) - 6);
   return snakeSVG(snakes, { row, from: [...groups[row].join('').slice(0, from)].length, to: [...groups[row].join('').slice(0, from)].length + [...exWord].length }) +
-    grid('', pg.length, cells.map((w, i) => `<div class="cell${i ? '' : ' ex'}">${i ? '' : '<b class="extag">Example</b>'}${pw(w)}<div class="st">${i ? '______________' : `<span class="hand">${esc(w.text.trim().toLowerCase())}</span>`}</div></div>`).join(''));
+    grid('', pg.length, cells.map((w, i) => `<div class="cell${i ? '' : ' ex'}">${i ? '' : '<b class="extag">Example</b>'}${pw(w)}${copyRows(wf, i ? '' : esc(w.text.trim().toLowerCase()))}</div>`).join(''), 120);
 }
-function colPage(pg) {
+function colPage(pg, first) {
+  const rows = Math.ceil(pg.length / (pg.length > 8 ? 3 : 2)), H = rowH(first, rows);
+  const wf = writeFit(H - Math.max(22, Math.min(40, H * .32)) - 14);
   const cols = shuffled('red blue yellow green orange pink purple brown grey black'.split(' '), 'c' + pg.map(w => w.text));
   return grid('col', pg.length, pg.map((w, i) => {
     const t = `The ${esc(w.text.trim().toLowerCase())} is ${cols[i % cols.length]}.`;
-    return `<div class="cell${i ? '' : ' ex'}">${i ? '' : '<b class="extag">Example</b>'}${pw(w)}<div class="st">${t}</div><div class="cw">${i ? '' : t}</div></div>`;
-  }).join(''));
+    return `<div class="cell${i ? '' : ' ex'}">${i ? '' : '<b class="extag">Example</b>'}${pw(w)}<div class="st">${t}</div>${copyRows(wf, i ? '' : t)}</div>`;
+  }).join(''), 120);
 }
 
 /* count and write */
@@ -1037,14 +1037,15 @@ function countItems(vw) {
 }
 function countPage(items, first) {
   const len = items.length, cols = len <= 2 ? 1 : len <= 6 ? 2 : 3, rows = Math.ceil(len / cols);
-  const H = Math.min((availMM(first) - 6) / rows, 75), aw = 184 / cols - 9, ah = H - 29;
+  const H = rowH(first, rows), aw = 184 / cols - 9;
+  const wf = writeFit(H - Math.max(30, Math.min(48, H * .45)) - 20), ah = H - 21 - wf.L * wf.rh;
   return `<div class="g2" style="grid-template-columns:repeat(${cols},minmax(0,1fr));max-height:${rows * H}mm">` + items.map(({ w, n }, i) => {
     let best = 0, c = 1;
     for (let k = 1; k <= n; k++) { const z = Math.min(aw / k, ah / Math.ceil(n / k), 26); if (z > best) { best = z; c = k; } }
     const d = Math.floor(best * 10) / 10;
     const one = w.image ? `<img src="${w.image}" alt="">` : `<span>${esc(w.emoji)}</span>`;
     const t = w.text.trim().toLowerCase();
-    return `<div class="cell${i ? '' : ' ex'}"><b class="extag">${String.fromCharCode(97 + i)}${i ? '' : ' · Example'}</b><div class="many"><div style="grid-template-columns:repeat(${c},${d}mm);--z:${d}mm">${one.repeat(n)}</div></div><span class="ans">${i ? '' : NUMS[n]}</span><div class="st">${esc(n === 1 ? t : plural(t))}</div></div>`;
+    return `<div class="cell${i ? '' : ' ex'}"><b class="extag">${String.fromCharCode(97 + i)}${i ? '' : ' · Example'}</b><div class="many"><div style="grid-template-columns:repeat(${c},${d}mm);--z:${d}mm">${one.repeat(n)}</div></div><div class="st cnt"><span class="ans">${i ? '' : NUMS[n]}</span><span>${esc(n === 1 ? t : plural(t))}</span></div>${copyRows(wf, i ? '' : `${NUMS[n]} ${esc(n === 1 ? t : plural(t))}`)}</div>`;
   }).join('') + '</div>';
 }
 
@@ -1066,8 +1067,8 @@ function pageList() {
   const one = [...new Map(vw.map(w => [key(w.text), w])).values()].slice(0, ONE_MAX);
   if (state.types.yn) pages.push({ title: 'Look and read. Write yes or no.', body: judgePage(one, 'yn') });
   if (state.types.let) pages.push({ title: 'Look at the pictures and the letters. Complete the words.', body: letPage([...new Map(vw.map(w => [key(w.text), w])).values()].slice(0, LET_MAX), !pages.length) });
-  if (state.types.snake) pages.push({ title: 'Find the words and colour them. Then write them under the pictures.', body: snakePage(one) });
-  if (state.types.colour) pages.push({ title: 'Read and colour.', body: colPage(one) });
+  if (state.types.snake) pages.push({ title: 'Find the words and colour them. Then write them under the pictures.', body: snakePage(one, !pages.length) });
+  if (state.types.colour) pages.push({ title: 'Read and colour.', body: colPage(one, !pages.length) });
   if (state.types.count) { const c = countItems(vw); if (c.length) pages.push({ title: 'How many are there? Count and write.', body: countPage(c, !pages.length) }); }
   if (state.types.match) chunks(vw, 12).forEach((c, i) => pages.push({ title: 'Look and match.', body: matchPage(c, !i) }));
   if (state.types.write) chunks(vw, 10).forEach((c, i) => pages.push({ title: 'Look and write. Use the words in the box.', body: writePage(c, !pages.length, !i) }));
@@ -1370,8 +1371,6 @@ $('#lines').oninput = e => { state.lines = Number(e.target.value); $('#linesVal'
 $('#perPage').onchange = e => { state.perPage = e.target.value; schedule(); };
 $('#traceFit').onchange = e => { state.traceFit = e.target.value; syncVisibility(); schedule(); };
 $('#traceStyle').onchange = e => { state.traceStyle = e.target.value; syncVisibility(); schedule(); };
-$('#sample').onchange = e => { state.sample = e.target.checked; syncVisibility(); schedule(); };
-$('#repeat').oninput = e => { state.repeat = Number(e.target.value); $('#repeatVal').textContent = state.repeat; schedule(); };
 $('#color').onchange = e => { state.color = e.target.checked; schedule(); };
 $('#extras').addEventListener('input', e => { state.extras = e.target.value; schedule(); });
 $('#fillN').onchange = e => { state.fillN = Number(e.target.value); schedule(); };
@@ -1393,11 +1392,9 @@ function syncVisibility() {
   $('#rangeWrap').hidden = !state.types.count;
   $('#tickWrap').hidden = !state.types.tick;
   $('#fillWrap').hidden = !state.types.fill;
-  $('#writeWrap').hidden = !(state.types.fill || state.types.scr || state.types.write);
+  $('#writeWrap').hidden = !['fill', 'write', 'let', 'colour', 'count', 'snake'].some(k => state.types[k]);
   $('#writeNWrap').hidden = state.autoWrite;
   $('#linesWrap').style.opacity = state.autoLines ? .45 : 1; $('#lines').disabled = state.autoLines;
-  $('#sampleBox').hidden = state.traceStyle === 'dash';
-  $('#repeatWrap').hidden = !state.sample || state.traceStyle === 'dash';
 }
 
 /* ---------- backup ---------- */
@@ -1431,8 +1428,6 @@ function syncControls() {
   $('#school').value = state.schoolName;
   $('#lines').value = state.lines; $('#linesVal').textContent = state.lines;
   $('#perPage').value = state.perPage; $('#traceFit').value = state.traceFit || '1'; $('#traceStyle').value = state.traceStyle || 'write';
-  $('#sample').checked = state.sample;
-  $('#repeat').value = state.repeat; $('#repeatVal').textContent = state.repeat;
   Object.entries(TYPE_BOX).forEach(([k, id]) => { $(id).checked = !!state.types[k]; });
   $('#pat').value = state.types.pat || 'auto';
   $('#range').value = state.types.range || '1-20';
